@@ -1,3 +1,4 @@
+import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import Image from './SkeletonImage';
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
@@ -76,7 +77,7 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     aspectRatio: 1,
-    backgroundColor: '#F2F2F7',
+    backgroundColor: '#F7F7F7',
     borderRadius: 16,
     overflow: 'hidden',
     marginBottom: 10,
@@ -86,7 +87,7 @@ const styles = StyleSheet.create({
   cardImage: {
     width: '100%',
     height: '100%',
-    backgroundColor: '#F2F2F7',
+    backgroundColor: '#F7F7F7',
   },
   cardFallback: { alignItems: 'center', justifyContent: 'center' },
   cardFallbackText: { fontSize: 32, fontWeight: '800', color: '#8E8E93' },
@@ -106,7 +107,7 @@ const styles = StyleSheet.create({
     bottom: 8,
     width: 32,
     height: 32,
-    borderRadius: 16,
+    borderRadius: BUTTON_RADIUS,
     backgroundColor: '#000',
     alignItems: 'center',
     justifyContent: 'center',

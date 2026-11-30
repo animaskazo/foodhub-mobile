@@ -1,3 +1,4 @@
+import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import Image from '../components/SkeletonImage';
 import React, { useEffect, useState } from 'react';
 import {
@@ -8,7 +9,7 @@ import {
   Modal,
   ScrollView,
 } from 'react-native';
-import { Check } from 'lucide-react-native';
+import { Check, X } from 'lucide-react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { fmtMoney, peekMyStore } from '../lib/store';
@@ -144,7 +145,9 @@ export default function ProductSheet({ visible, onClose, product, onAdd, initial
       onRequestClose={onClose}
     >
       <View style={styles.container}>
-        <View style={styles.grabber} />
+        <TouchableOpacity onPress={onClose} style={styles.floatingClose} accessibilityRole="button" accessibilityLabel="Cerrar producto">
+          <X size={22} color="#111" />
+        </TouchableOpacity>
         <ScrollView
           style={styles.body}
           contentContainerStyle={styles.bodyContent}
@@ -170,9 +173,9 @@ export default function ProductSheet({ visible, onClose, product, onAdd, initial
                 >
                   <Defs>
                     <LinearGradient id="heroShade" x1="0" y1="0" x2="0" y2="1">
-                      <Stop offset="0" stopColor="#F2F2F7" stopOpacity="0" />
-                      <Stop offset="0.55" stopColor="#F2F2F7" stopOpacity="1" />
-                      <Stop offset="1" stopColor="#F2F2F7" stopOpacity="1" />
+                      <Stop offset="0" stopColor="#F7F7F7" stopOpacity="0" />
+                      <Stop offset="0.55" stopColor="#F7F7F7" stopOpacity="1" />
+                      <Stop offset="1" stopColor="#F7F7F7" stopOpacity="1" />
                     </LinearGradient>
                   </Defs>
                   <Rect x="0" y="0" width="100%" height="100%" fill="url(#heroShade)" />
@@ -313,15 +316,7 @@ export default function ProductSheet({ visible, onClose, product, onAdd, initial
           {missingRequired ? (
             <Text style={styles.requiredHint}>Elige la opción obligatoria para continuar.</Text>
           ) : null}
-          <TouchableOpacity
-            style={styles.cancel}
-            onPress={onClose}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel="Cancelar y volver"
-          >
-            <Text style={styles.cancelText}>Cancelar</Text>
-          </TouchableOpacity>
+
         </View>
       </View>
     </Modal>
@@ -356,7 +351,8 @@ function formatDelta(price) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F2F2F7', paddingTop: 8 },
+  floatingClose: { position: 'absolute', top: 12, right: 16, zIndex: 20, width: 48, height: 48, borderRadius: BUTTON_RADIUS, backgroundColor: 'rgba(255,255,255,0.94)', alignItems: 'center', justifyContent: 'center' },
+  container: { flex: 1, backgroundColor: '#F7F7F7', paddingTop: 0 },
   grabber: {
     width: 36,
     height: 5,
@@ -368,8 +364,8 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   bodyContent: { paddingBottom: 16 },
   // Hero: foto a sangre con degradado al color del lienzo, contenido encima.
-  hero: { minHeight: 320, justifyContent: 'flex-end', overflow: 'hidden', backgroundColor: '#F2F2F7' },
-  heroFallback: { backgroundColor: '#F2F2F7' },
+  hero: { minHeight: 400, justifyContent: 'flex-end', overflow: 'hidden', backgroundColor: '#F7F7F7' },
+  heroFallback: { backgroundColor: '#F7F7F7' },
   heroContent: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 20 },
   // Jerarquía sobre el blur (§15): kicker tenue, nombre blanco,
   // precio destacado y descripción pequeña.
@@ -403,7 +399,7 @@ const styles = StyleSheet.create({
   options: { paddingHorizontal: 16, paddingTop: 12 },
   optionsError: { alignItems: 'center', padding: 16 },
   optionsErrorText: { fontSize: 13, color: '#B42318' },
-  retry: { minHeight: 44, justifyContent: 'center' },
+  retry: { borderRadius: BUTTON_RADIUS,  minHeight: 44, justifyContent: 'center' },
   noOptions: { fontSize: 13, color: '#8E8E93', textAlign: 'center', paddingVertical: 12 },
   // Grupos directo sobre el lienzo: sin tarjeta, solo título + opciones.
   groupFlat: { marginBottom: 20 },
@@ -430,13 +426,13 @@ const styles = StyleSheet.create({
   groupBadgeRequired: { color: '#000', borderColor: 'rgba(0, 0, 0, 0.12)' },
   groupBadgeMissing: { color: '#fff', backgroundColor: '#FF3B30', borderColor: '#FF3B30' },
   optionList: { gap: 8 },
-  option: {
+  option: { borderRadius: BUTTON_RADIUS,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#fff',
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.1)',
-    borderRadius: 12,
+
     paddingHorizontal: 12,
     paddingVertical: 11,
     minHeight: 52,
@@ -475,13 +471,13 @@ const styles = StyleSheet.create({
   footer: {
     padding: 16,
     paddingBottom: 28,
-    backgroundColor: '#F2F2F7',
+    backgroundColor: '#F7F7F7',
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: '#E5E5EA',
   },
-  add: {
+  add: { borderRadius: BUTTON_RADIUS,
     backgroundColor: '#000',
-    borderRadius: 16,
+
     height: 52,
     alignItems: 'center',
     justifyContent: 'center',
@@ -495,11 +491,11 @@ const styles = StyleSheet.create({
   // para no competir con la acción del footer.
   bodyHint: { fontSize: 12, color: '#8E8E93', marginLeft: 4, marginBottom: 10 },
   // Acción secundaria: superficie neutra, no compite con Agregar.
-  cancel: {
+  cancel: { borderRadius: BUTTON_RADIUS,
     backgroundColor: '#fff',
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.08)',
-    borderRadius: 16,
+
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',

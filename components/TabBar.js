@@ -1,19 +1,25 @@
+import { BUTTON_RADIUS, BUTTON_PRIMARY } from '../lib/buttonTheme';
 import React, { useEffect, useState } from 'react';
 import {
   View,
+  Text,
   StyleSheet,
   Pressable,
   Animated,
   AccessibilityInfo,
   Platform,
 } from 'react-native';
-import { BlurView } from 'expo-blur';
+import { router } from 'expo-router';
+import usePosDraft from '../hooks/usePosDraft';
+import { ShoppingCart } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Espacio libre que las pantallas deben dejar abajo para que el
 // contenido nunca quede oculto tras la barra flotante.
-export const TAB_BAR_CLEARANCE = 112;
+export const TAB_BAR_CLEARANCE = 96;
+const POS_ACCENT = '#0649D9';
+const FOOTER_HEIGHT = 54;
 
 function TabButton({ tab: { id, label, Icon }, selected, reduceMotion, onChange }) {
   const [focus] = useState(() => new Animated.Value(selected ? 1 : 0));
@@ -47,14 +53,17 @@ function TabButton({ tab: { id, label, Icon }, selected, reduceMotion, onChange 
     style={({ pressed }) => [styles.cell, pressed && styles.cellPressed]}>
     <Animated.View pointerEvents="none" style={[styles.pill, { opacity: focus }]} />
     <View pointerEvents="none" style={styles.icon}>
-      <Icon size={24} color={selected ? '#fff' : '#000'} strokeWidth={selected ? 2.4 : 2} />
+      <Icon size={21} color={selected ? '#fff' : '#000'} strokeWidth={selected ? 2.4 : 2} />
     </View>
+    <Text numberOfLines={1} style={[styles.tabLabel, { color: selected ? '#fff' : '#000' }]}>{label}</Text>
   </Pressable>;
 }
 
 export default function TabBar({ tabs, active, onChange }) {
   const insets = useSafeAreaInsets();
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const draft = usePosDraft();
+  const draftCount = Object.values(draft.cart).reduce((sum, line) => sum + line.qty, 0);
+  const [reduceMotion, setReduceMotion] = useState(null);
 
   useEffect(() => {
     let mounted = true;
@@ -71,14 +80,23 @@ export default function TabBar({ tabs, active, onChange }) {
       pointerEvents="box-none"
     >
       <View style={styles.bar}>
-        <BlurView intensity={75} tint="light" style={StyleSheet.absoluteFill} />
-        <View style={styles.tint} pointerEvents="none" />
-        <View style={styles.edge} pointerEvents="none" />
-        <View style={styles.row}>
+          <View style={styles.row}>
           {tabs.map(tab => <TabButton key={tab.id} tab={tab} selected={tab.id === active}
-            reduceMotion={reduceMotion} onChange={onChange} />)}
+            reduceMotion={reduceMotion !== false} onChange={onChange} />)}
         </View>
       </View>
+      <View style={styles.posWrap}>
+      <Pressable accessibilityRole="button" accessibilityLabel={draftCount ? `Continuar venta, ${draftCount} productos` : 'Abrir punto de venta'}
+        onPress={() => {
+          Haptics.selectionAsync().catch(() => {});
+          router.navigate('/pos');
+        }}
+        style={({ pressed }) => [styles.posButton, pressed && { opacity: 0.7 }]}>
+        <ShoppingCart size={21} color="#fff" strokeWidth={2} />
+        {draftCount > 0 && <View style={styles.draftBadge}><Text style={styles.draftCount}>{draftCount > 99 ? '99+' : draftCount}</Text></View>}
+      </Pressable>
+      </View>
+      {draftCount > 0 && <View pointerEvents="none" style={styles.draftCaption}><Text style={styles.draftCaptionText}>Continuar venta</Text></View>}
     </View>
   );
 }
@@ -88,55 +106,43 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
+    height: FOOTER_HEIGHT,
   },
-  bar: {
-    borderRadius: 30,
-    overflow: 'hidden',
-    // Sombra contextual: separa el material del contenido (§12).
-    shadowColor: '#000',
-    shadowOpacity: Platform.OS === 'ios' ? 0.12 : 0.2,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
-    // Borde brillante: la luz atrapa el material (§12).
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.55)',
+  draftBadge: { position: 'absolute', top: -3, right: -3, backgroundColor: '#fff', borderWidth: 2, borderColor: POS_ACCENT, borderRadius: 12, minWidth: 24, height: 24, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
+  draftCount: { color: POS_ACCENT, fontSize: 11, fontWeight: '700' },
+  draftCaption: { position: 'absolute', right: 0, bottom: 64, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E5E5EA' },
+  draftCaptionText: { fontSize: 12, fontWeight: '600', color: '#111' },
+  posWrap: { position: 'absolute', top: 0, right: 0, width: FOOTER_HEIGHT, height: FOOTER_HEIGHT },
+  posButton: { borderRadius: BUTTON_RADIUS,
+    width: FOOTER_HEIGHT, height: FOOTER_HEIGHT,  backgroundColor: POS_ACCENT, borderWidth: 1, borderColor: POS_ACCENT,
+    alignItems: 'center', justifyContent: 'center',
   },
-  tint: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(244,244,246,0.42)',
-  },
-  edge: {
-    position: 'absolute',
-    top: 0,
-    left: 20,
-    right: 20,
-    height: 1,
-    backgroundColor: 'rgba(255,255,255,0.7)',
-  },
+  bar: { position: 'absolute', top: 0, left: 0, right: FOOTER_HEIGHT + 12, height: FOOTER_HEIGHT, backgroundColor: '#fff', borderRadius: 18, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: '#D8D8D8' },
   row: {
+    flex: 1,
     flexDirection: 'row',
-    padding: 6,
+    padding: 4,
   },
   // Capa sólida para el color: el acento va en sólido, no en translúcido (§12).
-  pill: {
+  pill: { borderRadius: BUTTON_RADIUS,
     position: 'absolute',
     left: 4,
     right: 4,
     top: 0,
     bottom: 0,
-    backgroundColor: '#000',
-    borderRadius: 24,
+    backgroundColor: BUTTON_PRIMARY,
+
   },
-  cell: {
+  cell: { borderRadius: BUTTON_RADIUS,
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 54,
-    paddingVertical: 12,
-    borderRadius: 24,
+    minHeight: 44,
+    paddingVertical: 3,
+
   },
-  icon: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  tabLabel: { fontSize: 10, lineHeight: 12, fontWeight: '500', marginTop: 2 },
+  icon: { width: 21, height: 21, alignItems: 'center', justifyContent: 'center' },
   // Feedback instantáneo al presionar, commit al soltar (§1, §10).
   cellPressed: {
     transform: [{ scale: 0.94 }],

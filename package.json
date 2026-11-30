@@ -27,12 +27,22 @@
   },
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "test:experience": "node --test tests/order-experience.test.mjs tests/order-payments.test.mjs"
   },
   "private": true,
+  "expo": {
+    "autolinking": {
+      "ios": {
+        "buildFromSource": [
+          ".*"
+        ]
+      }
+    }
+  },
   "devDependencies": {
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",

@@ -1,3 +1,6 @@
+import CouponSheet from '../components/CouponSheet';
+import { BUTTON_RADIUS } from '../lib/buttonTheme';
+import ScreenHeader from '../components/ScreenHeader';
 import Image from '../components/SkeletonImage';
 import React, { useState } from 'react';
 import {
@@ -7,13 +10,17 @@ import {
   ScrollView,
   TouchableOpacity,
   Modal,
-  TextInput,
-  ActivityIndicator,
+  Alert,
 } from 'react-native';
-import { X, Ticket, ChevronRight } from 'lucide-react-native';
+import { X, Ticket, ChevronRight, Trash2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { fmtMoney } from '../lib/store';
+import { orderTotalSummary } from '../lib/orderTotal';
+import { formatOrderDate } from '../lib/orderDate';
 import OrderDetail from '../components/OrderDetail';
+import OrderStatusSheet from '../components/OrderStatusSheet';
+import OrderPaymentSheet from '../components/OrderPaymentSheet';
+import { OrderStatusNotice } from '../components/OrderExperience';
 import ProductSelectionSummary from '../components/ProductSelectionSummary';
 
 // Detalle del pedido en pageSheet (componente original).
@@ -27,6 +34,7 @@ export default function CartSheet({
   lines,
   taxRate = 0.19,
   onChangeQty,
+  onClearCart,
   onCheckout,
   coupon = null,
   discount = 0,
@@ -34,77 +42,49 @@ export default function CartSheet({
   onRemoveCoupon,
   readOnly = false,
   title,
-  subtitle,
   totalOverride,
   subtotalOverride,
   discountOverride,
   order,
+  onOrderUpdated,
   onEdit,
   canEdit,
   editor,
 }) {
+  const [totalPanelHeight, setTotalPanelHeight] = useState(220);
   const linesTotal = lines.reduce((acc, l) => acc + l.price * l.qty, 0);
-  const count = lines.reduce((acc, l) => acc + l.qty, 0);
   const total = totalOverride ?? Math.max(0, linesTotal - (discountOverride ?? discount));
+  const orderSummary = order ? orderTotalSummary(order) : null;
+  const orderDate = order ? formatOrderDate(order.created_at) : '';
+  const [editingStatus, setEditingStatus] = useState(false);
+  const [editingPayment, setEditingPayment] = useState(false);
   const [showCouponInput, setShowCouponInput] = useState(false);
-  const [couponCode, setCouponCode] = useState('');
-  const [applying, setApplying] = useState(false);
-  const [couponError, setCouponError] = useState('');
-
-  const canApply = couponCode.trim().length > 0 && !applying;
-  const handleApplyCoupon = async () => {
-    if (!onApplyCoupon || !canApply) return;
-    setApplying(true);
-    setCouponError('');
-    try {
-      await onApplyCoupon(couponCode.trim());
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      setShowCouponInput(false);
-      setCouponCode('');
-    } catch (err) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-      setCouponError(err.message || 'Cupón no válido.');
-    } finally {
-      setApplying(false);
-    }
-  };
-  const dismissCouponInput = () => {
-    Haptics.selectionAsync().catch(() => {});
-    setShowCouponInput(false);
-    setCouponCode('');
-    setCouponError('');
-  };
+  const closeDetail = () => { setEditingStatus(false); setEditingPayment(false); setShowCouponInput(false); onClose(); };
+  const clearCart = () => Alert.alert('¿Limpiar carrito?', 'Se quitarán los productos y el cupón de esta venta.', [
+    { text: 'Cancelar', style: 'cancel' },
+    { text: 'Limpiar', style: 'destructive', onPress: async () => { try { await onClearCart?.(); } catch { Alert.alert('No se pudo guardar el cambio', 'Revisa el carrito antes de continuar.'); } } },
+  ]);
 
   return (
     <Modal
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"
-      onRequestClose={onClose}
+      onRequestClose={closeDetail}
+      onDismiss={() => { setEditingStatus(false); setEditingPayment(false); setShowCouponInput(false); }}
     >
       <View style={styles.container}>
-        <View style={styles.grabber} />
-        <View style={styles.header}>
-          <Text style={styles.title}>{title ?? 'Pedido'}</Text>
-          <TouchableOpacity
-            onPress={onClose}
-            style={styles.close}
-            accessibilityLabel="Cerrar"
-          >
-            <X size={17} color="#3A3A3C" strokeWidth={2.5} />
-          </TouchableOpacity>
-        </View>
-        <Text style={styles.subtitle}>
-          {subtitle ?? `${count} ${count === 1 ? 'producto' : 'productos'} · ${fmtMoney(total)}`}
-        </Text>
+        <ScreenHeader title={title ?? 'Pedido'} onClose={closeDetail} trailing={!readOnly && onClearCart && <TouchableOpacity onPress={clearCart} disabled={!lines.length} accessibilityRole="button" accessibilityLabel="Limpiar carrito" style={{ width: 44, height: 56, alignItems: 'center', justifyContent: 'center', opacity: lines.length ? 1 : 0.35 }}><Trash2 size={21} color="#111" /></TouchableOpacity>} />
+
 
         {readOnly && order ? (
           <ScrollView
             style={styles.body}
-            contentContainerStyle={styles.bodyContent}
+            contentContainerStyle={[styles.bodyContent, readOnly && order && { paddingBottom: totalPanelHeight + 16 }]}
             showsVerticalScrollIndicator={false}
           >
-            <OrderDetail order={order} />
+            <OrderDetail order={order} onOrderUpdated={onOrderUpdated} onEditStatus={onOrderUpdated ? () => setEditingStatus(true) : undefined}
+              onEditPayment={onOrderUpdated ? () => setEditingPayment(true) : undefined} />
           </ScrollView>
         ) : (
         <>
@@ -172,35 +152,19 @@ export default function CartSheet({
         )}
 
         {readOnly && order ? (
-          <View style={styles.pinnedTotals}>
-            <View style={styles.pinnedRow}>
-              <Text style={styles.pinnedLabel}>Subtotal</Text>
-              <Text style={styles.pinnedValue}>{fmtMoney(order.subtotal)}</Text>
-            </View>
-            {Number(order.discount_amount) > 0 && (
-              <View style={styles.pinnedRow}>
-                <Text style={styles.pinnedLabel}>Descuento</Text>
-                <Text style={styles.pinnedDiscount}>−{fmtMoney(order.discount_amount)}</Text>
-              </View>
-            )}
-            {Number(order.delivery_fee) > 0 && (
-              <View style={styles.pinnedRow}>
-                <Text style={styles.pinnedLabel}>Despacho</Text>
-                <Text style={styles.pinnedValue}>{fmtMoney(order.delivery_fee)}</Text>
-              </View>
-            )}
-            <View style={styles.pinnedRow}>
-              <Text style={styles.pinnedLabel}>IVA</Text>
-              <Text style={styles.pinnedValue}>{fmtMoney(order.tax_amount)}</Text>
-            </View>
+          <View onLayout={event => setTotalPanelHeight(event.nativeEvent.layout.height + 24)} style={styles.pinnedTotals}>
             <View style={[styles.pinnedRow, styles.pinnedGrandRow]}>
-              <Text style={styles.pinnedGrandLabel}>Total</Text>
+              <Text style={styles.pinnedGrandLabel}>Total del pedido</Text>
               <Text style={styles.pinnedGrandValue}>{fmtMoney(order.total)}</Text>
             </View>
+            {orderSummary.deliveryLabel === 'Delivery' && <View style={[styles.pinnedRow, styles.pinnedGrandRow]}>
+              <Text style={styles.pinnedLabel}>Delivery</Text>
+              <Text style={styles.pinnedValue}>{fmtMoney(orderSummary.deliveryFee)}</Text>
+            </View>}
             {/* Salida explícita (wayfinding §16): nunca atrapar al usuario.
                 Feedback instantáneo al presionar (§1) con activeOpacity. */}
             <TouchableOpacity
-              onPress={onClose}
+              onPress={closeDetail}
               activeOpacity={0.7}
               style={styles.closeInline}
               accessibilityRole="button"
@@ -209,6 +173,9 @@ export default function CartSheet({
             >
               <Text style={styles.closeInlineText}>Cerrar</Text>
             </TouchableOpacity>
+            <Text style={styles.orderDate} accessibilityLabel={`Fecha del pedido: ${orderDate}`}>
+              {orderDate}
+            </Text>
           </View>
         ) : null}
 
@@ -223,8 +190,6 @@ export default function CartSheet({
                   onPress={() => {
                     onRemoveCoupon?.();
                     setShowCouponInput(false);
-                    setCouponCode('');
-                    setCouponError('');
                   }}
                   hitSlop={8}
                   activeOpacity={0.7}
@@ -235,59 +200,11 @@ export default function CartSheet({
                   <X size={14} color="#8E8E93" strokeWidth={2.5} />
                 </TouchableOpacity>
               </View>
-            ) : showCouponInput ? (
-              <View style={styles.couponBox}>
-                <View style={styles.couponInputRow}>
-                  <TextInput
-                    style={styles.couponInput}
-                    value={couponCode}
-                    onChangeText={(t) => {
-                      setCouponCode(t.toUpperCase().replace(/\s+/g, ''));
-                      setCouponError('');
-                    }}
-                    placeholder="Código del cupón"
-                    autoCapitalize="characters"
-                    autoCorrect={false}
-                    autoFocus
-                    maxLength={16}
-                    returnKeyType="done"
-                    onSubmitEditing={handleApplyCoupon}
-                    accessibilityLabel="Código del cupón"
-                  />
-                  <TouchableOpacity
-                    style={[styles.couponApply, !canApply && styles.couponApplyDisabled]}
-                    onPress={handleApplyCoupon}
-                    activeOpacity={0.7}
-                    disabled={!canApply}
-                    accessibilityRole="button"
-                    accessibilityLabel="Aplicar cupón"
-                  >
-                    {applying ? (
-                      <ActivityIndicator size="small" color="#fff" />
-                    ) : (
-                      <Text style={styles.couponApplyText}>Aplicar</Text>
-                    )}
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.couponDismiss}
-                    onPress={dismissCouponInput}
-                    activeOpacity={0.7}
-                    accessibilityRole="button"
-                    accessibilityLabel="Cerrar ingreso de cupón"
-                  >
-                    <X size={15} color="#8E8E93" strokeWidth={2.5} />
-                  </TouchableOpacity>
-                </View>
-                {couponError ? (
-                  <Text style={styles.couponError}>{couponError}</Text>
-                ) : null}
-              </View>
             ) : (
               <TouchableOpacity
                 style={styles.couponSlimBtn}
                 onPress={() => {
                   Haptics.selectionAsync().catch(() => {});
-                  setCouponError('');
                   setShowCouponInput(true);
                 }}
                 activeOpacity={0.7}
@@ -310,7 +227,7 @@ export default function CartSheet({
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.cancel}
-              onPress={onClose}
+              onPress={closeDetail}
               activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel="Cancelar y seguir vendiendo"
@@ -319,14 +236,20 @@ export default function CartSheet({
             </TouchableOpacity>
           </View>
         )}
+        {visible && showCouponInput && !readOnly && <CouponSheet onClose={() => setShowCouponInput(false)} onApply={onApplyCoupon} />}
         {editor}
+        {visible && readOnly && order && <OrderStatusNotice orderId={order.id} overlay />}
+        {visible && readOnly && editingStatus && order && <OrderStatusSheet key={order.id} order={order}
+          onClose={() => setEditingStatus(false)} onSaved={onOrderUpdated} />}
+        {visible && readOnly && editingPayment && order && <OrderPaymentSheet key={order.id} order={order}
+          onClose={() => setEditingPayment(false)} onSaved={onOrderUpdated} />}
       </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F2F2F7', paddingTop: 8 },
+  container: { flex: 1, backgroundColor: '#F7F7F7', paddingTop: 0 },
   grabber: {
     width: 36,
     height: 5,
@@ -342,10 +265,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   title: { fontSize: 28, fontWeight: '800', color: '#000', letterSpacing: -0.5 },
-  close: {
+  close: { borderRadius: BUTTON_RADIUS,
     width: 30,
     height: 30,
-    borderRadius: 15,
+
     backgroundColor: '#E3E3E8',
     alignItems: 'center',
     justifyContent: 'center',
@@ -380,21 +303,21 @@ const styles = StyleSheet.create({
   },
   rowLast: { borderBottomWidth: 0 },
   empty: { padding: 16, paddingLeft: 2, color: '#8E8E93', fontSize: 14 },
-  thumb: { width: 52, height: 52, borderRadius: 13, backgroundColor: '#F2F2F7' },
+  thumb: { width: 52, height: 52, borderRadius: 13, backgroundColor: '#F7F7F7' },
   thumbFallback: { alignItems: 'center', justifyContent: 'center' },
   thumbText: { fontSize: 18, fontWeight: '800', color: '#C7C7CC' },
   lineInfo: { flex: 1, marginLeft: 16, marginRight: 16 },
   lineName: { fontSize: 15, fontWeight: '600', color: '#000' },
   lineVariant: { fontSize: 12, color: '#8E8E93', marginTop: 1 },
   lineUnit: { fontSize: 13, color: '#8E8E93', marginTop: 2 },
-  edit: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', paddingRight: 12 },
+  edit: { borderRadius: BUTTON_RADIUS,  minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', paddingRight: 12 },
   editText: { fontSize: 13, fontWeight: '600', color: '#000', textDecorationLine: 'underline' },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  step: {
-    backgroundColor: '#F2F2F7',
+  step: { borderRadius: BUTTON_RADIUS,
+    backgroundColor: '#F7F7F7',
     width: 32,
     height: 32,
-    borderRadius: 16,
+
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -404,14 +327,14 @@ const styles = StyleSheet.create({
   // Bloque inferior fijo: resumen con presencia + acciones.
   checkout: {
     paddingHorizontal: 16,
-    paddingTop: 8,
+    paddingTop: 0,
     paddingBottom: 28,
-    backgroundColor: '#F2F2F7',
+    backgroundColor: '#F7F7F7',
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: '#E5E5EA',
   },
   // Acceso al cupón: botón pequeño sobre las acciones.
-  couponSlimBtn: {
+  couponSlimBtn: { borderRadius: BUTTON_RADIUS,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -432,7 +355,7 @@ const styles = StyleSheet.create({
   couponInputRow: { flexDirection: 'row', gap: 8 },
   couponInput: {
     flex: 1,
-    backgroundColor: '#F2F2F7',
+    backgroundColor: '#F7F7F7',
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.1)',
     borderRadius: 12,
@@ -443,17 +366,17 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     color: '#000',
   },
-  couponDismiss: {
+  couponDismiss: { borderRadius: BUTTON_RADIUS,
     width: 46,
     height: 46,
-    borderRadius: 12,
-    backgroundColor: '#F2F2F7',
+
+    backgroundColor: '#F7F7F7',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  couponApply: {
+  couponApply: { borderRadius: BUTTON_RADIUS,
     backgroundColor: '#000',
-    borderRadius: 12,
+
     minWidth: 80,
     height: 46,
     alignItems: 'center',
@@ -466,31 +389,28 @@ const styles = StyleSheet.create({
   couponApplied: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   couponCode: { fontSize: 14, fontWeight: '800', color: '#000', letterSpacing: 0.4 },
   couponDiscount: { fontSize: 14, fontWeight: '700', color: '#000' },
-  couponRemove: {
+  couponRemove: { borderRadius: BUTTON_RADIUS,
     width: 28,
     height: 28,
-    borderRadius: 14,
-    backgroundColor: '#F2F2F7',
+
+    backgroundColor: '#F7F7F7',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // Material claro (§12): superficie blanca sobre fondo agrupado #F2F2F7,
+  // Material claro (§12): superficie blanca sobre fondo agrupado #F7F7F7,
   // con borde hairline y sombra suave con contexto. Superficie grande =
   // material con presencia sin endurecer.
   pinnedTotals: {
+    position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 20,
+    shadowColor: '#000', shadowOpacity: 0.07, shadowRadius: 12, shadowOffset: { width: 0, height: 3 }, elevation: 4,
     backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.06)',
-    borderRadius: 16,
-    paddingHorizontal: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E5E5EA',
+    borderRadius: 14,
+    paddingHorizontal: 14,
     paddingVertical: 8,
     marginHorizontal: 16,
     marginBottom: 24,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3,
   },
   pinnedRow: {
     flexDirection: 'row',
@@ -520,12 +440,12 @@ const styles = StyleSheet.create({
   },
   // Acción primaria (§16): negro sólido, misma jerarquía que
   // "Continuar". Feedback instantáneo al presionar (§1).
-  closeInline: {
+  closeInline: { borderRadius: BUTTON_RADIUS,
     marginTop: 10,
     marginBottom: 6,
     backgroundColor: '#000',
-    borderRadius: 12,
-    height: 44,
+
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -535,20 +455,21 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: -0.2,
   },
-  pay: {
+  orderDate: { fontSize: 12, lineHeight: 18, color: '#6E6E73', textAlign: 'center', marginTop: 2, marginBottom: 6 },
+  pay: { borderRadius: BUTTON_RADIUS,
     backgroundColor: '#000',
-    borderRadius: 16,
+
     height: 52,
     alignItems: 'center',
     justifyContent: 'center',
   },
   payText: { color: '#fff', fontWeight: '700', fontSize: 17 },
   // Acción secundaria: superficie neutra, no compite con Continuar.
-  cancel: {
+  cancel: { borderRadius: BUTTON_RADIUS,
     backgroundColor: '#fff',
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.08)',
-    borderRadius: 16,
+
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',

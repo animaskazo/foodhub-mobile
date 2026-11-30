@@ -10,7 +10,6 @@ import TabBar from './components/TabBar';
 import LoginScreen from './screens/LoginScreen';
 import DashboardScreen from './screens/DashboardScreen';
 import SalesScreen from './screens/SalesScreen';
-import SellScreen from './screens/SellScreen';
 import { LoginSkeleton } from './components/Skeleton';
 
 export default function App() {
@@ -19,14 +18,16 @@ export default function App() {
   const focused = pathname === '/';
   const [session, setSession] = useState(null);
   const [checking, setChecking] = useState(true);
-  const [tab, setTab] = useState(section || 'dashboard');
+  const [tab, setTab] = useState(section === 'sales' ? 'sales' : 'dashboard');
   useEffect(() => {
-    if (['dashboard', 'sales', 'sell'].includes(section)) setTab(section);
+    if (['dashboard', 'sales'].includes(section)) setTab(section);
+    if (section === 'sell') {
+      router.setParams({ section: 'dashboard' });
+      router.navigate('/pos');
+    }
   }, [section]);
   const [storeName, setStoreName] = useState('');
   const [storeLogo, setStoreLogo] = useState(null);
-  // Secciones de flujo completo (p. ej. cobro) ocultan la barra.
-  const [tabBarVisible, setTabBarVisible] = useState(true);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -76,25 +77,17 @@ export default function App() {
             storeName={storeName}
             storeLogo={storeLogo}
             onLogout={() => setSession(null)}
-            onSell={() => setTab('sell')}
+            onSell={() => router.navigate('/pos')}
             active={focused && tab === 'dashboard'}
           />
         </View>
         <View style={[styles.tabPage, tab === 'sales' && styles.tabPageActive]}>
           <SalesScreen active={focused && tab === 'sales'} />
         </View>
-        <View style={[styles.tabPage, tab === 'sell' && styles.tabPageActive]}>
-          <SellScreen
-            active={focused && tab === 'sell'}
-            onFullscreenChange={setTabBarVisible}
-          />
-        </View>
-        {/* Barra flotante translúcida: el contenido scrollea por debajo.
-            Se oculta en secciones de flujo completo (cobro). */}
-        {tabBarVisible && <TabBar tabs={MAIN_TABS} active={tab} onChange={(id) => {
+        <TabBar tabs={MAIN_TABS} active={tab} onChange={(id) => {
           if (id === 'products') router.push('/products');
           else { setTab(id); router.setParams({ section: id }); }
-        }} />}
+        }} />
       </View>
     </SafeAreaView>
     </SafeAreaProvider>
@@ -102,7 +95,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F2F2F7' },
+  container: { flex: 1, backgroundColor: '#fff' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   body: { flex: 1 },
   tabPage: { flex: 1, display: 'none' },

@@ -1,18 +1,39 @@
+import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { ChevronLeft, X } from 'lucide-react-native';
 
-export default function ScreenHeader({ title, description, action }) {
-  return <View style={styles.header}>
-    <View style={styles.titleRow}>
-      <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-      {action}
+// Equal side slots keep the title centered independently of the available actions.
+export default function ScreenHeader({ title, action, onBack, onClose, backDisabled = false, closeDisabled = false, style, trailing, variant = 'navigation' }) {
+  const sheet = variant === 'sheet' || !!onClose;
+  return <View style={[styles.header, style]}>
+    <View style={[styles.titleRow, sheet && styles.sheetRow]}>
+      {(!sheet || onBack) && <View style={styles.side}>
+        {onBack && <Pressable onPress={onBack} disabled={backDisabled} accessibilityRole="button" accessibilityLabel="Volver"
+          accessibilityState={{ disabled: backDisabled }} style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+          <ChevronLeft size={21} color="#737373" />
+        </Pressable>}
+      </View>}
+      <Text accessibilityRole="header" style={[styles.title, sheet && styles.sheetTitle]} numberOfLines={sheet ? 2 : 1}>{title}</Text>
+      {trailing}
+      <View style={[styles.side, sheet && styles.sheetSide]}>
+        {action || (onClose && <Pressable onPress={onClose} disabled={closeDisabled} accessibilityRole="button" accessibilityLabel="Cerrar"
+          accessibilityState={{ disabled: closeDisabled }} style={({ pressed }) => [styles.iconButton, sheet && styles.sheetClose, pressed && styles.pressed]}>
+          <X size={sheet ? 23 : 20} color="#737373" />
+        </Pressable>)}
+      </View>
     </View>
-    <Text style={styles.description}>{description}</Text>
   </View>;
 }
 const styles = StyleSheet.create({
-  header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  title: { flex: 1, fontSize: 30, lineHeight: 38, fontWeight: '800', color: '#000', letterSpacing: -0.7 },
-  description: { fontSize: 13, lineHeight: 19, fontWeight: '400', color: '#8E8E93', marginTop: 5 },
+  header: { backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#D8D8D8', marginBottom: 12 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, minHeight: 44 },
+  side: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  iconButton: { borderRadius: BUTTON_RADIUS,  width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  title: { flex: 1, minWidth: 0, fontSize: 17, lineHeight: 23, fontWeight: '600', textAlign: 'center', color: '#292929', letterSpacing: -0.3 },
+  sheetRow: { minHeight: 80, paddingHorizontal: 20, paddingVertical: 12, gap: 12 },
+  sheetTitle: { fontSize: 24, lineHeight: 30, fontWeight: '600', textAlign: 'left', letterSpacing: -0.5 },
+  sheetSide: { width: 56, minHeight: 56 },
+  sheetClose: { borderRadius: BUTTON_RADIUS,  width: 56, minHeight: 56 },
+  pressed: { opacity: 0.5 },
 });

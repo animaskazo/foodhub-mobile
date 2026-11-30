@@ -1,6 +1,8 @@
+import { BUTTON_RADIUS } from '../lib/buttonTheme';
+import ScreenHeader from './ScreenHeader';
 import React, { useState } from 'react';
 import { View, Text, Pressable, Modal, ScrollView, StyleSheet } from 'react-native';
-import { CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Check, X } from 'lucide-react-native';
+import { CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Check } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dateKey, localDate, presetRange, rangeLabel } from '../lib/dateRange';
 
@@ -38,12 +40,10 @@ export default function DateRangeFilter({ value, onChange }) {
       <Text style={s.triggerText}>{rangeLabel(value)}</Text>
       <ChevronDown size={16} color="#6E6E73" />
     </Pressable>
-    <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-      <View style={s.overlay}>
-        <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Cancelar selección de fechas" onPress={() => setOpen(false)} />
+    <Modal visible={open} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={() => setOpen(false)}>
         <View accessibilityViewIsModal style={[s.sheet, { paddingBottom: Math.max(20, insets.bottom) }]}>
           <ScrollView showsVerticalScrollIndicator={false}>
-            <View style={s.heading}><Text style={s.title}>Filtrar por fecha</Text><Pressable accessibilityRole="button" accessibilityLabel="Cerrar filtro" style={s.nav} onPress={() => setOpen(false)}><X size={20} /></Pressable></View>
+            <ScreenHeader title="Filtrar por fecha" onClose={() => setOpen(false)} style={{ marginHorizontal: -20 }} />
             {!custom ? <View style={s.options}>
               {[1, 7, 30, 90].map(days => (
                 <Pressable key={days} accessibilityRole="button" accessibilityState={{ selected: value.days === days }}
@@ -87,16 +87,15 @@ export default function DateRangeFilter({ value, onChange }) {
             </>}
           </ScrollView>
         </View>
-      </View>
     </Modal>
   </>;
 }
 const s = StyleSheet.create({
-  trigger: { alignSelf: 'center', flexShrink: 1, maxWidth: '65%', flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderRadius: 22, paddingHorizontal: 14, backgroundColor: '#fff' },
+  trigger: { borderRadius: BUTTON_RADIUS,  alignSelf: 'center', flexShrink: 1, maxWidth: '65%', flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44,  paddingHorizontal: 14, backgroundColor: '#fff' },
   triggerText: { color: '#1C1C1E', fontSize: 13, fontWeight: '600', flexShrink: 1 },
   options: { backgroundColor: '#fff', borderRadius: 18, overflow: 'hidden' },
-  option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 54, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#F2F2F7' },
+  option: { borderRadius: BUTTON_RADIUS,  flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 54, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#F7F7F7' },
   optionText: { fontSize: 16, fontWeight: '500', color: '#1C1C1E' },
-  back: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, marginBottom: 8 },
-  chip: { minHeight: 40, borderRadius: 20, paddingHorizontal: 10, flexShrink: 1, justifyContent: 'center', backgroundColor: '#fff' }, chipText: { fontSize: 12, fontWeight: '600', color: '#3A3A3C' }, selected: { backgroundColor: '#1C1C1E', borderRadius: 20 }, white: { color: '#fff' }, overlay: { flex: 1, backgroundColor: '#0006', justifyContent: 'flex-end', alignItems: 'center' }, sheet: { width: '100%', maxWidth: 500, maxHeight: '90%', borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: '#F2F2F7', padding: 20 }, heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }, title: { fontSize: 22, fontWeight: '800' }, nav: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, dates: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 }, month: { fontSize: 16, fontWeight: '700', textTransform: 'capitalize' }, grid: { flexDirection: 'row', flexWrap: 'wrap' }, cell: { width: '14.285714%', minHeight: 42, justifyContent: 'center', alignItems: 'center' }, weekday: { color: '#8E8E93', fontSize: 12, fontWeight: '600' }, day: { fontSize: 15, fontWeight: '600', color: '#1C1C1E' }, inside: { backgroundColor: '#E3E3E8' }, help: { fontSize: 12, color: '#6E6E73', marginVertical: 16, lineHeight: 18 }, apply: { backgroundColor: '#1C1C1E', minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' }, applyText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  back: { borderRadius: BUTTON_RADIUS,  flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, marginBottom: 8 },
+  chip: { borderRadius: BUTTON_RADIUS,  minHeight: 40,  paddingHorizontal: 10, flexShrink: 1, justifyContent: 'center', backgroundColor: '#fff' }, chipText: { fontSize: 12, fontWeight: '600', color: '#3A3A3C' }, selected: { borderRadius: BUTTON_RADIUS,  backgroundColor: '#1C1C1E', }, white: { color: '#fff' }, overlay: { flex: 1, backgroundColor: '#0006', justifyContent: 'flex-end', alignItems: 'center' }, sheet: { flex: 1, backgroundColor: '#F7F7F7', paddingHorizontal: 20, paddingTop: 0 }, heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }, title: { fontSize: 22, fontWeight: '800' }, nav: { borderRadius: BUTTON_RADIUS,  width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, dates: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 }, month: { fontSize: 16, fontWeight: '700', textTransform: 'capitalize' }, grid: { flexDirection: 'row', flexWrap: 'wrap' }, cell: { width: '14.285714%', minHeight: 42, justifyContent: 'center', alignItems: 'center' }, weekday: { color: '#8E8E93', fontSize: 12, fontWeight: '600' }, day: { fontSize: 15, fontWeight: '600', color: '#1C1C1E' }, inside: { backgroundColor: '#E3E3E8' }, help: { fontSize: 12, color: '#6E6E73', marginVertical: 16, lineHeight: 18 }, apply: { borderRadius: BUTTON_RADIUS,  backgroundColor: '#1C1C1E', minHeight: 48,  alignItems: 'center', justifyContent: 'center' }, applyText: { color: '#fff', fontSize: 15, fontWeight: '700' },
 });

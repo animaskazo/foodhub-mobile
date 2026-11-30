@@ -1,3 +1,5 @@
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
+import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import Image from '../components/SkeletonImage';
 import ScreenHeader from '../components/ScreenHeader';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
@@ -72,13 +74,13 @@ export default function ProductsScreen() {
     : groupProducts(filtered, categories), [loading, products.length, filtered, categories]);
   return <SafeAreaView style={s.screen} edges={['top']}>
     <StatusBar style="dark" />
-    <ScreenHeader title="Productos" description="Activa o pausa tus productos." action={
+    <ScreenHeader title="Productos" action={
       <Pressable style={s.searchButton} accessibilityRole="button" accessibilityLabel={searchOpen ? 'Cerrar búsqueda' : 'Buscar productos'}
         accessibilityState={{ expanded: searchOpen }} onPress={() => {
           if (searchOpen) { setQuery(''); Keyboard.dismiss(); }
           setSearchOpen(value => !value);
         }}>
-        {searchOpen ? <X size={22} color="#111" /> : <Search size={22} color="#111" />}
+        {searchOpen ? <X size={20} color="#737373" /> : <Search size={20} color="#737373" />}
       </Pressable>
     } />
     {searchOpen && <View style={s.searchWrap}>
@@ -88,8 +90,8 @@ export default function ProductsScreen() {
         returnKeyType="search" onSubmitEditing={Keyboard.dismiss} />
     </View>}
     {error ? <View style={s.error}><Text style={s.errorText}>{error}</Text><Pressable accessibilityRole="button" onPress={() => load(true)} style={s.retry}><Text style={s.retryText}>Reintentar</Text></Pressable></View> : null}
-    <SectionList
-      sections={sections} stickySectionHeadersEnabled extraData={pending} keyExtractor={p => p.id} contentContainerStyle={s.list}
+    <SectionList style={{ backgroundColor: SCREEN_BACKGROUND }}
+      sections={sections} stickySectionHeadersEnabled={false} extraData={pending} keyExtractor={p => p.id} contentContainerStyle={s.list}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}
       renderSectionHeader={({ section }) => <View style={s.categoryHeader}>
@@ -123,12 +125,12 @@ export default function ProductsScreen() {
   </SafeAreaView>;
 }
 const s = StyleSheet.create({
-  categoryHeader: { backgroundColor: '#F2F2F7', paddingHorizontal: 4, paddingTop: 6, paddingBottom: 12 },
+  categoryHeader: { paddingHorizontal: 4, paddingTop: 6, paddingBottom: 12 },
   categoryTitle: { fontSize: 22, lineHeight: 28, fontWeight: '800', color: '#111' },
   categoryCount: { fontSize: 13, lineHeight: 20, color: '#6E6E73', marginTop: 4 },
   price: { fontSize: 14, lineHeight: 20, fontWeight: '400', color: '#000', marginTop: 3 },
-  searchButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  searchButton: { borderRadius: BUTTON_RADIUS,  width: 44, height: 44,  backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#E3E3E8', borderRadius: 12, paddingHorizontal: 12, height: 38, marginHorizontal: 16, marginBottom: 4 },
   search: { flex: 1, fontSize: 16, color: '#000', height: '100%' },
-  screen: { flex: 1, backgroundColor: '#F2F2F7' }, subtitle: { fontSize: 13, lineHeight: 19, color: '#8E8E93', marginTop: 5 }, list: { paddingHorizontal: 16, paddingBottom: TAB_BAR_CLEARANCE, flexGrow: 1 }, row: { flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 92, padding: 14, backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E5E5EA' }, first: { borderTopLeftRadius: 14, borderTopRightRadius: 14 }, last: { borderBottomLeftRadius: 14, borderBottomRightRadius: 14, borderBottomWidth: 0 }, image: { width: 48, height: 48, borderRadius: 12, backgroundColor: '#F2F2F7' }, fallback: { justifyContent: 'center', alignItems: 'center' }, identity: { flex: 1, minWidth: 0 }, name: { minHeight: 20, fontSize: 15, lineHeight: 20, fontWeight: '700', color: '#000' }, control: { width: 80, justifyContent: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 6 }, error: { paddingHorizontal: 20, paddingBottom: 12 }, errorText: { color: '#FF3B30', fontSize: 13 }, retry: { minHeight: 44, justifyContent: 'center' }, retryText: { fontSize: 14, fontWeight: '600', color: '#000' }, empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 }, emptyTitle: { fontSize: 18, fontWeight: '700', marginTop: 12 },
+  screen: { flex: 1, backgroundColor: '#fff' }, subtitle: { fontSize: 13, lineHeight: 19, color: '#8E8E93', marginTop: 5 }, list: { paddingHorizontal: 16, paddingBottom: TAB_BAR_CLEARANCE, flexGrow: 1 }, row: { flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 92, padding: 14, backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E5E5EA' }, first: { borderTopLeftRadius: 14, borderTopRightRadius: 14 }, last: { borderBottomLeftRadius: 14, borderBottomRightRadius: 14, borderBottomWidth: 0 }, image: { width: 48, height: 48, borderRadius: 12, backgroundColor: SCREEN_BACKGROUND }, fallback: { justifyContent: 'center', alignItems: 'center' }, identity: { flex: 1, minWidth: 0 }, name: { minHeight: 20, fontSize: 15, lineHeight: 20, fontWeight: '700', color: '#000' }, control: { width: 80, justifyContent: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 6 }, error: { paddingHorizontal: 20, paddingBottom: 12 }, errorText: { color: '#FF3B30', fontSize: 13 }, retry: { borderRadius: BUTTON_RADIUS,  minHeight: 44, justifyContent: 'center' }, retryText: { fontSize: 14, fontWeight: '600', color: '#000' }, empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 }, emptyTitle: { fontSize: 18, fontWeight: '700', marginTop: 12 },
 });

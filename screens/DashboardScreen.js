@@ -1,3 +1,5 @@
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
+import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import Image from '../components/SkeletonImage';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
@@ -25,16 +27,17 @@ import {
   fmtMoney,
   STATUS_LABELS,
 } from '../lib/store';
+import { summarizePaymentMethods } from '../lib/paymentSummary';
 import { findCachedProductImage } from '../lib/pos';
 import CartSheet from './CartSheet';
 import OrderRow from '../components/OrderRow';
+import OrderStatusSheet from '../components/OrderStatusSheet';
 import BusinessProfile from '../components/BusinessProfile';
 import StoreCover, { COVER_HEIGHT } from '../components/StoreCover';
 import DateRangeFilter from '../components/DateRangeFilter';
-import DeliveryTimeButton from '../components/DeliveryTimeButton';
 import { presetRange, rangeBounds, shiftDate, summarizePeriod } from '../lib/dateRange';
 import { Bone, SkeletonSlot, DashboardSalesPlaceholder, OrderRowPlaceholder } from '../components/Skeleton';
-import { DashboardMetricCards, SalesByChannelCard, SalesSparkline, SalesTrendCard, summarizeChannels, summarizeDailySales } from '../components/DashboardAnalytics';
+import { DashboardMetricCards, SalesByChannelCard, SalesByPaymentMethodCard, SalesSparkline, SalesTrendCard, summarizeChannels, summarizeDailySales } from '../components/DashboardAnalytics';
 
 export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo, active }) {
   const insets = useSafeAreaInsets();
@@ -52,6 +55,7 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null);
+  const [statusOrder, setStatusOrder] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [prepTime, setPrepTime] = useState(() => peekMyStore()?.org?.prep_time ?? 0);
   const [coverUrl, setCoverUrl] = useState(() => peekMyStore()?.org?.cover_url || null);
@@ -112,6 +116,12 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
     onLogout();
   };
 
+  const handleOrderUpdated = saved => {
+    setRecent(orders => orders.map(order => order.id === saved.id ? { ...order, ...saved } : order));
+    setSelected(order => order?.id === saved.id ? { ...order, ...saved } : order);
+    load();
+  };
+
   const contentLoading = loading || periodLoading || refreshing;
   const analytics = useMemo(() => {
     const selectedPeriod = period.days ? presetRange(period.days) : period;
@@ -123,6 +133,7 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
     const trendKeys = Array.from({ length: 7 }, (_, index) => shiftDate(selectedPeriod.end, index - 6));
     return {
       channels: summarizeChannels(currentOrders),
+      paymentMethods: summarizePaymentMethods(currentOrders),
       days: summarizeDailySales(periodOrders, trendKeys),
     };
   }, [period, periodOrders]);
@@ -168,13 +179,8 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
           </View>
         )}
         </SkeletonSlot>
-        <TouchableOpacity
-          onPress={() => setProfileOpen(true)}
-          style={styles.profile}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Ver perfil del negocio"
-        >
+        <TouchableOpacity onPress={() => setProfileOpen(true)} style={styles.profile} activeOpacity={0.7}
+          accessibilityRole="button" accessibilityLabel="Ver perfil del negocio">
           <Text style={styles.profileLabel}>Perfil</Text>
         </TouchableOpacity>
       </View>
@@ -183,12 +189,7 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
           <SkeletonSlot loading={loading} style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{storeName || 'Mi local'}</Text>
           </SkeletonSlot>
-          <SkeletonSlot loading={loading} placeholder={<Bone width={104} height={44} radius={22} />}>
-            <DeliveryTimeButton value={prepTime} disabled={contentLoading} onSave={async minutes => {
-              const saved = await updateStorePrepTime(minutes);
-              setPrepTime(saved);
-            }} />
-          </SkeletonSlot>
+          <DateRangeFilter value={period} onChange={changePeriod} />
         </View>
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -217,23 +218,16 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
       </View>
 
       </SkeletonSlot>
-      <SkeletonSlot loading={contentLoading} placeholder={
-        <View style={styles.metricsPlaceholder}>
-          <Bone width="48%" height={82} radius={18} />
-          <Bone width="48%" height={82} radius={18} />
-        </View>
-      }>
-        <DashboardMetricCards totalOrders={totalOrders} ticket={summary.ticket} />
-      </SkeletonSlot>
+      <DashboardMetricCards totalOrders={totalOrders} ticket={summary.ticket} loading={contentLoading} />
       {!contentLoading && <>
         <SalesByChannelCard channels={analytics.channels} />
+        <SalesByPaymentMethodCard methods={analytics.paymentMethods} />
         <SalesTrendCard days={analytics.days} />
       </>}
       <View style={styles.filterRow}>
         <Text style={styles.section} numberOfLines={1}>
           {contentLoading ? 'Pedidos' : `${totalOrders} ${totalOrders === 1 ? 'Pedido' : 'Pedidos'}`}
         </Text>
-        <DateRangeFilter value={period} onChange={changePeriod} />
       </View>
 
       {!error && <>
@@ -262,6 +256,9 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
           <OrderRow
             key={o.id}
             order={o}
+            prepMinutes={prepTime}
+            onOrderUpdated={handleOrderUpdated}
+            onEditStatus={() => setStatusOrder(o)}
             onPress={() => { if (!contentLoading) setSelected(o); }}
             first={i === 0}
             last={i === rows.length - 1}
@@ -294,11 +291,15 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
         </Animated.View>
       )}
 
+      {statusOrder && <OrderStatusSheet key={`${statusOrder.id}:${statusOrder.status}`} order={statusOrder}
+        onClose={() => setStatusOrder(null)} onSaved={handleOrderUpdated} />}
+
       <CartSheet
         visible={!!selected}
         onClose={() => setSelected(null)}
         readOnly
         order={selected}
+        onOrderUpdated={handleOrderUpdated}
         lines={(selected?.order_items || []).map((it, i) => ({
           id: String(i),
           name: it.product_name,
@@ -330,13 +331,18 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
         visible={profileOpen}
         onClose={() => setProfileOpen(false)}
         onLogout={handleLogout}
+        prepTime={prepTime}
+        onSavePrepTime={async minutes => {
+          const saved = await updateStorePrepTime(minutes);
+          setPrepTime(saved);
+        }}
       />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F2F2F7' },
+  container: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
   content: { padding: 16, paddingBottom: TAB_BAR_CLEARANCE, flexGrow: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   refreshOverlay: {
@@ -369,8 +375,8 @@ const styles = StyleSheet.create({
   avatarFallback: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#E3E3E8' },
   avatarText: { fontSize: 30, fontWeight: '800', color: '#000' },
   headerText: { flexDirection: 'row', alignItems: 'center', gap: 12, minWidth: 0, minHeight: 44, marginLeft: 4, marginBottom: 16 },
-  title: { lineHeight: 40, fontSize: 32, fontWeight: '800', color: '#1C1C1E', letterSpacing: -1 },
-  profile: {
+  title: { lineHeight: 34, fontSize: 28, fontWeight: '700', color: '#1C1C1E', letterSpacing: -1 },
+  profile: { borderRadius: BUTTON_RADIUS,
     minWidth: 48,
     minHeight: 44,
     paddingHorizontal: 4,
@@ -400,7 +406,6 @@ const styles = StyleSheet.create({
   visitsLine: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 },
   visitsValue: { lineHeight: 16, color: '#1C1C1E', fontSize: 12, fontWeight: '700' },
   visitsLabel: { lineHeight: 16, color: '#8E8E93', fontSize: 11 },
-  metricsPlaceholder: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 14 },
   section: { flex: 1, fontSize: 20, fontWeight: '800', color: '#000', marginLeft: 4 },
   empty: { padding: 16, paddingLeft: 0, color: '#8E8E93', fontSize: 14 },
   emptyWrap: {

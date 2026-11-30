@@ -1,3 +1,4 @@
+import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import React, { useRef, useState } from 'react';
 import {
   View,
@@ -168,10 +169,10 @@ const styles = StyleSheet.create({
   inputFocused: { borderColor: '#6E6E73' },
   passwordField: { flexDirection: 'row', alignItems: 'center', marginTop: 20, minHeight: 56, borderRadius: 28, borderWidth: 1, borderColor: '#E2E5EA', backgroundColor: '#FFFFFF', paddingLeft: 20, paddingRight: 8 },
   passwordInput: { flex: 1, minHeight: 54, paddingVertical: 14, fontSize: 16, color: '#000' },
-  eye: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  eye: { borderRadius: BUTTON_RADIUS,  width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   errorSlot: { minHeight: 48, paddingTop: 8, paddingHorizontal: 20, paddingBottom: 4 },
   error: { color: '#B42318', fontSize: 13, lineHeight: 18 },
-  button: { backgroundColor: '#000', borderRadius: 28, marginTop: 8, minHeight: 56, paddingHorizontal: 20, paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
+  button: { borderRadius: BUTTON_RADIUS,  backgroundColor: '#000',  marginTop: 8, minHeight: 56, paddingHorizontal: 20, paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
   buttonDisabled: { opacity: 0.5 },
   buttonText: { color: '#fff', fontWeight: '600', fontSize: 18, lineHeight: 26 },
 });

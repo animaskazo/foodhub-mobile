@@ -1,3 +1,4 @@
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import ScreenHeader from './ScreenHeader';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Animated, Easing, AccessibilityInfo, AppState, Platform } from 'react-native';
@@ -85,25 +86,33 @@ export function DashboardSalesPlaceholder() {
   </View>;
 }
 
-export function OrderRowPlaceholder() {
-  return <View style={{ ...StyleSheet.absoluteFillObject, paddingVertical: 16, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff' }}>
-    <View style={{ flex: 1, marginRight: 24 }}>
-      <Bone width="48%" height={18} style={{ marginVertical: 3 }} />
-      <Bone width="85%" height={13} style={{ marginTop: 3, marginBottom: 2 }} />
-      <Bone width={90} height={13} style={{ marginTop: 6, marginBottom: 2 }} />
-      <Bone width={84} height={26} radius={13} style={{ marginTop: 8 }} />
+export function OrderRowPlaceholder({ active = false }) {
+  return <View style={{ ...StyleSheet.absoluteFillObject, paddingTop: 16, paddingBottom: active ? 74 : 16, paddingHorizontal: 14, backgroundColor: '#fff' }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <View style={{ flex: 1, marginRight: 24 }}>
+        <Bone width="48%" height={18} style={{ marginVertical: 3 }} />
+        <Bone width="70%" height={15} style={{ marginTop: 6, marginBottom: 3 }} />
+        <Bone width="95%" height={12} style={{ marginTop: 7, marginBottom: 3 }} />
+        {active && <Bone width={100} height={12} style={{ marginTop: 6 }} />}
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 28 }}>
+        <Bone width={64} height={15} /><Bone width={16} height={12} />
+      </View>
     </View>
-    <Bone width={64} height={15} />
-    <Bone width={12} height={12} style={{ marginLeft: 8 }} />
+    <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+      <Bone width={84} height={26} radius={13} /><Bone width={116} height={26} radius={13} />
+    </View>
+    <Bone width={22} height={5} radius={3} style={{ position: 'absolute', right: 17, top: 21 }} />
+    {active && <Bone width={190} height={34} radius={10} style={{ position: 'absolute', left: 14, bottom: 19 }} />}
   </View>;
 }
 
-function ListRows({ count = 4 }) {
+function ListRows({ count = 4, active = false }) {
   return (
     <View style={styles.card}>
       {Array.from({ length: count }).map((_, i) => (
-        <SkeletonSlot key={i} loading placeholder={<OrderRowPlaceholder />}>
-          <OrderRow order={{ id: `skeleton-${i}`, order_number: '#0000', created_at: '2026-01-01T12:00:00Z', total: 0, status: 'paid' }} first={i === 0} last={i === count - 1} />
+        <SkeletonSlot key={i} loading placeholder={<OrderRowPlaceholder active={active} />}>
+          <OrderRow order={{ id: `skeleton-${i}`, order_number: '#0000', created_at: '2026-01-01T12:00:00Z', total: 0, status: active ? 'confirmed' : 'paid' }} onOrderUpdated={active ? () => {} : undefined} first={i === 0} last={i === count - 1} />
         </SkeletonSlot>
       ))}
     </View>
@@ -153,14 +162,15 @@ export function DashboardSkeleton() {
 export function SalesSkeleton() {
   return (
     <View style={styles.sales}>
-      <ScreenHeader title="Pedidos" description="Revisa y gestiona tus pedidos."
+      <ScreenHeader title="Pedidos"
         action={<Bone width={44} height={44} radius={22} />} />
+      <Bone height={52} radius={16} style={{ marginHorizontal: 16, marginBottom: 12 }} />
       <View style={styles.salesSection}>
         <Bone width={160} height={28} radius={6} />
         <Bone width={190} height={20} radius={6} style={{ marginTop: 4 }} />
       </View>
       <View style={styles.salesList}>
-        <ListRows count={5} />
+        <ListRows count={5} active />
       </View>
     </View>
   );
@@ -181,10 +191,10 @@ function SellCard() {
 }
 
 // POS: buscador + tabs + grilla de 2 columnas.
-export function SellSkeleton() {
+export function SellSkeleton({ onBack }) {
   return (
     <View style={styles.sell}>
-      <ScreenHeader title="Punto de venta" description="Selecciona productos y registra ventas."
+      <ScreenHeader onBack={onBack} title="Punto de venta"
         action={<Bone width={44} height={44} radius={22} />} />
       <View style={styles.sellTabs}>
         <Bone width={72} height={40} radius={999} />
@@ -257,7 +267,7 @@ const styles = StyleSheet.create({
   rowLast: { borderBottomWidth: 0 },
   rowLeft: { flex: 1, marginRight: 8 },
   // Resumen
-  dash: { flex: 1, backgroundColor: '#F2F2F7', padding: 16, paddingBottom: TAB_BAR_CLEARANCE },
+  dash: { flex: 1, backgroundColor: SCREEN_BACKGROUND, padding: 16, paddingBottom: TAB_BAR_CLEARANCE },
   dashHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
   dashHeaderText: { flex: 1, marginLeft: 12, marginRight: 12 },
   dashHero: {
@@ -273,13 +283,13 @@ const styles = StyleSheet.create({
   dashSep: { width: 1, height: 32, backgroundColor: '#E5E5EA', marginHorizontal: 12 },
   section: { marginLeft: 4, marginBottom: 8 },
   // Pedidos
-  sales: { flex: 1, backgroundColor: '#F2F2F7' },
+  sales: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
   salesHeader: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 2 },
   salesSearch: { marginHorizontal: 16 },
   salesSection: { marginLeft: 20, marginTop: 6, marginBottom: 12 },
   salesList: { paddingHorizontal: 16, paddingBottom: TAB_BAR_CLEARANCE },
   // POS
-  sell: { flex: 1, backgroundColor: '#F2F2F7' },
+  sell: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
   sellSearch: { marginHorizontal: 16, marginBottom: 8 },
   sellTabs: {
     flexDirection: 'row',

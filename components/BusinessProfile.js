@@ -1,4 +1,7 @@
+import { BUTTON_RADIUS } from '../lib/buttonTheme';
+import ScreenHeader from './ScreenHeader';
 import Image from './SkeletonImage';
+import DeliveryTimeButton from './DeliveryTimeButton';
 import React from 'react';
 import {
   View,
@@ -8,12 +11,12 @@ import {
   TouchableOpacity,
   Modal,
 } from 'react-native';
-import { X, Phone, Mail, MapPin, Info } from 'lucide-react-native';
+import { Phone, Mail, MapPin, Info } from 'lucide-react-native';
 import { peekMyStore } from '../lib/store';
 
 // Perfil del negocio en pageSheet: avatar, datos básicos de contacto
 // y salida de sesión. Sin montos ni acciones de venta.
-export default function BusinessProfile({ visible, onClose, onLogout }) {
+export default function BusinessProfile({ visible, onClose, onLogout, prepTime, onSavePrepTime }) {
   const org = peekMyStore()?.org || {};
   const logo = org.logo_url || org.cover_url || null;
 
@@ -40,19 +43,7 @@ export default function BusinessProfile({ visible, onClose, onLogout }) {
       onRequestClose={onClose}
     >
       <View style={styles.container}>
-        <View style={styles.grabber} />
-        <View style={styles.header}>
-          <Text style={styles.title}>Negocio</Text>
-          <TouchableOpacity
-            onPress={onClose}
-            style={styles.close}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel="Cerrar perfil"
-          >
-            <X size={17} color="#3A3A3C" strokeWidth={2.5} />
-          </TouchableOpacity>
-        </View>
+        <ScreenHeader title="Negocio" onClose={onClose} />
 
         <ScrollView
           style={styles.body}
@@ -72,6 +63,11 @@ export default function BusinessProfile({ visible, onClose, onLogout }) {
             <Text style={styles.name} numberOfLines={2}>
               {org.name || 'Mi local'}
             </Text>
+          </View>
+
+          <View style={styles.preparation}>
+            <Text style={styles.preparationLabel}>Tiempo de preparación</Text>
+            <DeliveryTimeButton value={prepTime} onSave={onSavePrepTime} />
           </View>
 
           {rows.length > 0 ? (
@@ -113,7 +109,7 @@ export default function BusinessProfile({ visible, onClose, onLogout }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F2F2F7', paddingTop: 8 },
+  container: { flex: 1, backgroundColor: '#F7F7F7', paddingTop: 0 },
   grabber: {
     width: 36,
     height: 5,
@@ -129,10 +125,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   title: { fontSize: 28, fontWeight: '800', color: '#000', letterSpacing: -0.5 },
-  close: {
+  close: { borderRadius: BUTTON_RADIUS,
     width: 30,
     height: 30,
-    borderRadius: 15,
+
     backgroundColor: '#E3E3E8',
     alignItems: 'center',
     justifyContent: 'center',
@@ -151,6 +147,8 @@ const styles = StyleSheet.create({
     marginTop: 12,
     textAlign: 'center',
   },
+  preparation: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 14, marginBottom: 16, backgroundColor: '#fff', borderRadius: 14 },
+  preparationLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: '#111' },
   group: {
     backgroundColor: '#fff',
     borderWidth: 1,
@@ -175,11 +173,11 @@ const styles = StyleSheet.create({
   hint: { fontSize: 13, color: '#8E8E93', textAlign: 'center', marginTop: 24, lineHeight: 18 },
   footer: { padding: 16, paddingBottom: 28 },
   // Salida de sesión: acción destructiva en rojo sobre neutro (§16).
-  logout: {
+  logout: { borderRadius: BUTTON_RADIUS,
     backgroundColor: '#fff',
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.06)',
-    borderRadius: 16,
+
     height: 52,
     alignItems: 'center',
     justifyContent: 'center',

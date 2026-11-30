@@ -1,7 +1,9 @@
+import { isRevenueOrderStatus } from '../lib/orderStatus';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { ShoppingBag, Store, Truck, CircleHelp, Tag } from 'lucide-react-native';
+import { ShoppingBag, Store, Truck, CircleHelp, Tag, Banknote, CreditCard, Landmark } from 'lucide-react-native';
 import Svg, { Polyline } from 'react-native-svg';
+import { Bone, SkeletonSlot } from './Skeleton';
 import { fmtMoney } from '../lib/store';
 
 const CHANNELS = {
@@ -30,7 +32,7 @@ export function classifyOrderChannel(order) {
 
 export function summarizeChannels(orders) {
   const values = Object.fromEntries(Object.keys(CHANNELS).map(key => [key, { key, revenue: 0, count: 0 }]));
-  (orders || []).filter(order => order.status !== 'cancelled').forEach(order => {
+  (orders || []).filter(order => isRevenueOrderStatus(order.status)).forEach(order => {
     const channel = values[classifyOrderChannel(order)];
     channel.revenue += Number(order.total) || 0;
     channel.count += 1;
@@ -49,7 +51,7 @@ export function summarizeChannels(orders) {
 
 export function summarizeDailySales(orders, dateKeys) {
   const totals = Object.fromEntries(dateKeys.map(key => [key, 0]));
-  (orders || []).filter(order => order.status !== 'cancelled').forEach(order => {
+  (orders || []).filter(order => isRevenueOrderStatus(order.status)).forEach(order => {
     const created = new Date(order.created_at);
     const key = `${created.getFullYear()}-${String(created.getMonth() + 1).padStart(2, '0')}-${String(created.getDate()).padStart(2, '0')}`;
     if (Object.prototype.hasOwnProperty.call(totals, key)) totals[key] += Number(order.total) || 0;
@@ -74,35 +76,55 @@ export function SalesSparkline({ days }) {
   );
 }
 
-export function DashboardMetricCards({ totalOrders, ticket }) {
-  return (
-    <View style={styles.metricsRow}>
-      <View style={styles.metricCard}>
-        <View style={styles.metricIcon}><ShoppingBag size={18} color="#1C1C1E" /></View>
-        <View style={styles.metricCopy}>
-          <Text style={styles.metricLabel}>Pedidos</Text>
-          <Text style={styles.metricValue}>{totalOrders.toLocaleString('es-CL')}</Text>
-        </View>
-      </View>
-      <View style={styles.metricCard}>
-        <View style={styles.metricIcon}><Tag size={18} color="#1C1C1E" /></View>
-        <View style={styles.metricCopy}>
-          <Text style={styles.metricLabel}>Ticket promedio</Text>
-          <Text style={styles.metricValue} numberOfLines={1} adjustsFontSizeToFit>{fmtMoney(ticket)}</Text>
-        </View>
-      </View>
+function MetricCard({ label, value, Icon, loading }) {
+  return <View style={styles.metricCard} accessible={!loading} accessibilityLabel={`${label}: ${value}`}>
+    <SkeletonSlot loading={loading}
+      placeholder={<Bone width="85%" height={32} radius={6} />}>
+      <Text style={styles.metricValue} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+    </SkeletonSlot>
+    <View style={styles.metricFooter}>
+      <SkeletonSlot loading={loading} placeholder={<Bone width={16} height={16} radius={4} />}>
+        <Icon size={16} color="#6E6E73" strokeWidth={1.8} accessible={false} />
+      </SkeletonSlot>
+      <SkeletonSlot loading={loading} style={styles.metricCopy}
+        placeholder={<Bone width="85%" height={16} radius={5} />}>
+        <Text style={styles.metricLabel}>{label}</Text>
+      </SkeletonSlot>
     </View>
-  );
+  </View>;
+}
+
+export function DashboardMetricCards({ totalOrders, ticket, loading = false }) {
+  return <View style={styles.metricsRow}>
+    <MetricCard label="Pedidos" value={totalOrders.toLocaleString('es-CL')} Icon={ShoppingBag} loading={loading} />
+    <MetricCard label="Ticket promedio" value={fmtMoney(ticket)} Icon={Tag} loading={loading} />
+  </View>;
 }
 
 export function SalesByChannelCard({ channels }) {
+  return <SalesBreakdownCard title="Ventas por canal" items={channels} />;
+}
+
+const PAYMENT_METHODS = {
+  cash: { label: 'Efectivo', Icon: Banknote, color: '#007AFF' },
+  card: { label: 'Tarjeta', Icon: CreditCard, color: '#5AC8FA' },
+  transfer: { label: 'Transferencia', Icon: Landmark, color: '#8E8E93' },
+  other: { label: 'Otros', Icon: CircleHelp, color: '#AF52DE' },
+};
+
+export function SalesByPaymentMethodCard({ methods }) {
+  const items = methods.map(method => ({ ...method, ...PAYMENT_METHODS[method.key] }));
+  return <SalesBreakdownCard title="Métodos de pago" items={items} />;
+}
+
+function SalesBreakdownCard({ title, items }) {
   return (
-    <View style={styles.card} accessibilityLabel="Ventas por canal">
+    <View style={styles.card} accessibilityLabel={title}>
       <View style={styles.headingRow}>
-        <Text style={styles.title}>Ventas por canal</Text>
+        <Text style={styles.title}>{title}</Text>
         <Text style={styles.detailLabel}>Según ventas</Text>
       </View>
-      {channels.length ? channels.map(channel => {
+      {items.length ? items.map(channel => {
         const Icon = channel.Icon;
         const width = channel.revenue ? Math.max(channel.percent, 2) : 0;
         return (
@@ -168,11 +190,11 @@ export function SalesTrendCard({ days }) {
 
 const styles = StyleSheet.create({
   metricsRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
-  metricCard: { flex: 1, minWidth: 0, minHeight: 82, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff', borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)', borderRadius: 18, paddingHorizontal: 12, paddingVertical: 12 },
-  metricIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: '#F2F2F7', alignItems: 'center', justifyContent: 'center' },
+  metricCard: { flex: 1, minWidth: 0, minHeight: 104, justifyContent: 'center', gap: 8, backgroundColor: '#fff', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(0,0,0,0.07)', borderRadius: 18, padding: 16 },
+  metricFooter: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   metricCopy: { flex: 1, minWidth: 0 },
-  metricLabel: { color: '#6E6E73', fontSize: 11, lineHeight: 16, fontWeight: '500' },
-  metricValue: { color: '#1C1C1E', fontSize: 18, lineHeight: 23, fontWeight: '750', letterSpacing: -0.5 },
+  metricLabel: { color: '#6E6E73', fontSize: 12, lineHeight: 18, fontWeight: '500' },
+  metricValue: { color: '#111', fontSize: 26, lineHeight: 32, fontWeight: '700', letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
   card: {
     backgroundColor: '#fff',
     borderWidth: 1,
@@ -193,7 +215,7 @@ const styles = StyleSheet.create({
   channelValues: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   channelAmount: { color: '#1C1C1E', fontSize: 12, fontWeight: '600' },
   channelPercent: { width: 32, color: '#6E6E73', fontSize: 11, textAlign: 'right' },
-  track: { width: '100%', height: 7, overflow: 'hidden', backgroundColor: '#F2F2F7', borderRadius: 5 },
+  track: { width: '100%', height: 7, overflow: 'hidden', backgroundColor: '#F7F7F7', borderRadius: 5 },
   fill: { height: '100%', borderRadius: 5 },
   chart: { height: 94, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8, paddingTop: 8 },
   barColumn: { flex: 1, alignItems: 'center', height: '100%' },

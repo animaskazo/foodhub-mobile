@@ -1,3 +1,5 @@
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
+import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import ScreenHeader from '../components/ScreenHeader';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
@@ -5,25 +7,34 @@ import {
   Text,
   StyleSheet,
   SectionList,
+  Animated,
+  PanResponder,
+  Platform,
+  AccessibilityInfo,
+  useWindowDimensions,
   RefreshControl,
   TextInput,
   Pressable,
   Keyboard,
+  ActivityIndicator,
 } from 'react-native';
 import { ReceiptText, Search, X } from 'lucide-react-native';
 import CartSheet from './CartSheet';
 import OrderRow from '../components/OrderRow';
+import OrderStatusSheet from '../components/OrderStatusSheet';
 import { SalesSkeleton } from '../components/Skeleton';
 import { TAB_BAR_CLEARANCE } from '../components/TabBar';
 import {
   getMyStore,
-  getRecentOrders,
+  getActiveOrders,
+  getOrderHistory,
   peekMyStore,
   peekRecentOrders,
   fmtMoney,
   ORDER_TYPE_LABELS,
 } from '../lib/store';
 import { findCachedProductImage } from '../lib/pos';
+import { groupActiveOrders, ORDER_TABS, orderMatchesTab } from '../lib/orderExperience';
 import { groupOrdersByMonth } from '../lib/orderGroups';
 
 function detailDate(iso) {
@@ -55,94 +66,101 @@ export default function SalesScreen({ active }) {
     const s = peekMyStore();
     return !(s && peekRecentOrders(s.branchIds, 150));
   });
+  const [mode, setMode] = useState('received');
+  const { width } = useWindowDimensions();
+  const pager = React.useRef(null);
+  const selectedIndex = React.useRef(0);
+  const dragOffset = React.useRef(0);
+  const pagerOffset = React.useRef(0);
+  const [scrollX] = useState(() => new Animated.Value(0));
+  const [menuWidth, setMenuWidth] = useState(width - 32);
+  const [reduceMotion, setReduceMotion] = useState(true);
+  React.useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled().then(value => { if (mounted) setReduceMotion(value); });
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+    return () => { mounted = false; sub.remove(); };
+  }, []);
+  const goToTab = useCallback(index => {
+    const target = Math.max(0, Math.min(ORDER_TABS.length - 1, index));
+    selectedIndex.current = target; setMode(ORDER_TABS[target].id);
+    pager.current?.scrollToOffset({ offset: target * width, animated: !reduceMotion });
+  }, [width, reduceMotion]);
+  const selectorDrag = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
+    onPanResponderGrant: () => { dragOffset.current = pagerOffset.current; Keyboard.dismiss(); },
+    onPanResponderMove: (_, gesture) => pager.current?.scrollToOffset({ offset: Math.max(0, Math.min(width * 2, dragOffset.current - gesture.dx)), animated: false }),
+    onPanResponderRelease: (_, gesture) => {
+      const position = (dragOffset.current - gesture.dx) / width;
+      goToTab(Math.abs(gesture.vx) > 0.4 ? gesture.vx < 0 ? Math.ceil(position) : Math.floor(position) : Math.round(position));
+    },
+    onPanResponderTerminate: () => goToTab(selectedIndex.current),
+  }), [width, goToTab]);
+  React.useEffect(() => { pager.current?.scrollToOffset({ offset: selectedIndex.current * width, animated: false }); scrollX.setValue(selectedIndex.current * width); }, [width, scrollX]);
+  const [prepMinutes, setPrepMinutes] = useState(() => peekMyStore()?.org?.prep_time || 0);
+  const [historyCursor, setHistoryCursor] = useState(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const requests = React.useRef(0);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [selected, setSelected] = useState(null);
+  const [statusOrder, setStatusOrder] = useState(null);
   const [error, setError] = useState('');
-  const mounted = React.useRef(false);
-
   const load = useCallback(async (force = false) => {
+    const request = ++requests.current;
     setError('');
     if (force) setRefreshing(true);
     try {
-      const { branchIds } = await getMyStore(
-        force ? { forceRefresh: true } : undefined
-      );
-      const data = await getRecentOrders(
-        branchIds,
-        150,
-        force ? { forceRefresh: true } : undefined
-      );
-      setOrders(data);
+      const { branchIds, org } = await getMyStore(force ? { forceRefresh: true } : undefined);
+      const [open, history] = await Promise.all([
+        getActiveOrders(branchIds, { forceRefresh: force }),
+        getOrderHistory(branchIds, null, { forceRefresh: force }),
+      ]);
+      if (request !== requests.current) return;
+      setPrepMinutes(org.prep_time || 0);
+      setOrders([...new Map([...history, ...open].map(order => [order.id, order])).values()]);
+      setHistoryCursor(history[history.length - 1] || null);
+      setHasMore(history.length === 150);
     } catch (err) {
-      setError(err.message || 'No se pudieron cargar las ventas.');
+      if (request === requests.current) setError(err.message || 'No se pudieron cargar los pedidos.');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (request === requests.current) { setLoading(false); setRefreshing(false); }
     }
   }, []);
+  React.useEffect(() => { if (active) load(); }, [active, load]);
+  React.useEffect(() => () => { requests.current += 1; }, []);
 
-  React.useEffect(() => {
-    mounted.current = true;
-    load();
-  }, [load]);
+  const loadMore = async () => {
+    if (loadingMore || refreshing || !hasMore || !historyCursor) return;
+    const request = requests.current;
+    setLoadingMore(true); setError('');
+    try {
+      const { branchIds } = await getMyStore();
+      const history = await getOrderHistory(branchIds, historyCursor);
+      if (request !== requests.current) return;
+      setOrders(current => [...new Map([...current, ...history].map(order => [order.id, order])).values()]);
+      setHistoryCursor(history[history.length - 1] || historyCursor);
+      setHasMore(history.length === 150);
+    } catch (err) { setError(err.message || 'No se pudo cargar más historial.'); }
+    finally { setLoadingMore(false); }
+  };
 
-  // Revalida en background al volver al tab, sin pantalla de carga.
-  React.useEffect(() => {
-    if (active && mounted.current) load(false);
-  }, [active, load]);
+  const handleOrderUpdated = saved => {
+    requests.current += 1;
+    setRefreshing(false); setLoading(false);
+    setOrders(orders => orders.map(order => order.id === saved.id ? { ...order, ...saved } : order));
+    setSelected(order => order?.id === saved.id ? { ...order, ...saved } : order);
+  };
 
   const q = query.trim().toLowerCase();
-  const filtered = useMemo(
-    () =>
-      orders.filter(
-        (o) =>
-          !q ||
-          (o.order_number || '').toLowerCase().includes(q) ||
-          (o.customer_name || '').toLowerCase().includes(q)
-      ),
-    [orders, q]
-  );
-
-  const sections = useMemo(() => groupOrdersByMonth(filtered), [filtered]);
-
-  if (loading) {
-    return <SalesSkeleton />;
-  }
-
-  return (
-    <View style={styles.container}>
-      <ScreenHeader title="Pedidos" description="Revisa y gestiona tus pedidos." action={
-        <Pressable style={styles.searchButton} accessibilityRole="button"
-          accessibilityLabel={searchOpen ? 'Cerrar búsqueda' : 'Buscar pedidos'}
-          accessibilityState={{ expanded: searchOpen }}
-          onPress={() => {
-            if (searchOpen) { setQuery(''); Keyboard.dismiss(); }
-            setSearchOpen(value => !value);
-          }}>
-          {searchOpen ? <X size={22} color="#111" /> : <Search size={22} color="#111" />}
-        </Pressable>
-      } />
-      {searchOpen && <View style={styles.searchWrap}>
-        <Search size={16} color="#8E8E93" />
-        <TextInput
-          style={styles.search}
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Buscar por código o cliente"
-          accessibilityLabel="Buscar por código o cliente"
-          autoFocus
-          autoCorrect={false}
-          returnKeyType="search"
-          onSubmitEditing={Keyboard.dismiss}
-          clearButtonMode="while-editing"
-        />
-      </View>}
-
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      <SectionList
+  const filteredFor = tab => orders.filter(order => orderMatchesTab(order, tab) && (!q ||
+    String(order.order_number || '').toLowerCase().includes(q) || (order.customer_name || '').toLowerCase().includes(q)));
+  const renderOrders = mode => {
+    const filtered = filteredFor(mode);
+    const sections = mode === 'ready' ? groupOrdersByMonth(filtered) : groupActiveOrders(filtered);
+    return (<SectionList
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         sections={sections}
@@ -161,39 +179,108 @@ export default function SalesScreen({ active }) {
               <ReceiptText size={32} color="#8E8E93" />
             </View>
             <Text style={styles.emptyTitle}>
-              {q ? 'Sin resultados' : 'Sin ventas todavía'}
+              {q ? 'Sin resultados' : mode === 'received' ? 'Sin pedidos recibidos' : mode === 'preparing' ? 'Sin pedidos en preparación' : mode === 'ready' ? 'Sin pedidos listos' : 'Sin pedidos finalizados'}
             </Text>
             <Text style={styles.emptySub}>
               {q
                 ? `No hay coincidencias para “${query.trim()}”.`
-                : 'Cuando cierres tu primera venta la verás aquí con su detalle.'}
+                : mode === 'received' ? 'Aquí aparecerán los pedidos nuevos y programados.' : mode === 'preparing' ? 'Los pedidos aparecerán aquí al iniciar su preparación.' : mode === 'ready' ? 'Aquí aparecerán los pedidos ya entregados.' : 'Los pedidos entregados, anulados y reembolsados aparecerán aquí.'}
             </Text>
           </View>
         }
+        ListFooterComponent={['ready', 'history'].includes(mode) && hasMore ? <Pressable onPress={loadMore} disabled={loadingMore}
+          accessibilityRole="button" accessibilityLabel="Cargar más pedidos del historial" style={styles.more}>
+          {loadingMore ? <ActivityIndicator color="#111" /> : <Text style={styles.modeText}>Cargar más pedidos</Text>}
+        </Pressable> : null}
         renderSectionHeader={({ section }) => (
           <View style={styles.sectionRow}>
             <Text style={styles.section}>{section.title}</Text>
             <Text style={styles.sectionSummary}>
               <Text style={styles.sectionTotal}>{fmtMoney(section.total)}</Text>
-              {' vendidos · '}{section.data.length} {section.data.length === 1 ? 'pedido' : 'pedidos'}
+              {['ready', 'history'].includes(mode) ? ' vendidos · ' : ' en pedidos · '}{section.data.length} {section.data.length === 1 ? 'pedido' : 'pedidos'}
             </Text>
           </View>
         )}
         renderItem={({ item: o, index, section }) => (
           <OrderRow
             order={o}
+            prepMinutes={prepMinutes}
+            onOrderUpdated={handleOrderUpdated}
+            onEditStatus={() => { Keyboard.dismiss(); setStatusOrder(o); }}
             onPress={() => setSelected(o)}
             first={index === 0}
             last={index === section.data.length - 1}
           />
         )}
-      />
+      />);
+  };
+
+  if (loading) {
+    return <SalesSkeleton />;
+  }
+
+  return (
+    <View style={styles.container}>
+      <ScreenHeader title="Pedidos" action={
+        <Pressable style={styles.searchButton} accessibilityRole="button"
+          accessibilityLabel={searchOpen ? 'Cerrar búsqueda' : 'Buscar pedidos'}
+          accessibilityState={{ expanded: searchOpen }}
+          onPress={() => {
+            if (searchOpen) { setQuery(''); Keyboard.dismiss(); }
+            setSearchOpen(value => !value);
+          }}>
+          {searchOpen ? <X size={20} color="#737373" /> : <Search size={20} color="#737373" />}
+        </Pressable>
+      } />
+      <View style={styles.modesScroll} onLayout={event => setMenuWidth(event.nativeEvent.layout.width)} {...selectorDrag.panHandlers}>
+        <View style={styles.modes} accessibilityRole="tablist">
+          <Animated.View pointerEvents="none" style={[styles.modeIndicator, { width: (menuWidth - 8) / 3,
+            transform: [{ translateX: scrollX.interpolate({ inputRange: [0, width * 2], outputRange: [0, (menuWidth - 8) / 3 * 2], extrapolate: 'clamp' }) }] }]} />
+          {ORDER_TABS.map(({ id, label }, index) => <Pressable key={id} onPress={() => goToTab(index)}
+            accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: mode === id }}
+            style={({ pressed }) => [styles.mode, pressed && { opacity: 0.65 }]}>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.modeText, mode === id && styles.modeTextSelected]}>{label}</Text>
+          </Pressable>)}
+        </View>
+      </View>
+      {searchOpen && <View style={styles.searchWrap}>
+        <Search size={16} color="#8E8E93" />
+        <TextInput
+          style={styles.search}
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Buscar por código o cliente"
+          accessibilityLabel="Buscar por código o cliente"
+          autoFocus
+          autoCorrect={false}
+          returnKeyType="search"
+          onSubmitEditing={Keyboard.dismiss}
+          clearButtonMode="while-editing"
+        />
+      </View>}
+
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+
+      <Animated.FlatList style={{ flex: 1 }} ref={pager} horizontal pagingEnabled bounces={false} directionalLockEnabled
+        data={ORDER_TABS} keyExtractor={tab => tab.id} showsHorizontalScrollIndicator={false}
+        initialNumToRender={3} windowSize={3} extraData={{ orders, query, refreshing, loadingMore, hasMore }}
+        getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: Platform.OS !== 'web', listener: event => { pagerOffset.current = event.nativeEvent.contentOffset.x; } })}
+        scrollEventThrottle={16} onMomentumScrollEnd={event => {
+          const index = Math.max(0, Math.min(2, Math.round(event.nativeEvent.contentOffset.x / width)));
+          selectedIndex.current = index; setMode(ORDER_TABS[index].id);
+        }}
+        renderItem={({ item }) => <View style={{ width, height: '100%' }} accessibilityElementsHidden={mode !== item.id}>{renderOrders(item.id)}</View>} />
+
+      {statusOrder && <OrderStatusSheet key={`${statusOrder.id}:${statusOrder.status}`} order={statusOrder}
+        onClose={() => setStatusOrder(null)} onSaved={handleOrderUpdated} />}
 
       <CartSheet
         visible={!!selected}
         onClose={() => setSelected(null)}
         readOnly
         order={selected}
+        onOrderUpdated={handleOrderUpdated}
         lines={(selected?.order_items || []).map((it, i) => ({
           id: String(i),
           name: it.product_name,
@@ -227,9 +314,15 @@ export default function SalesScreen({ active }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F2F2F7' },
+  modesScroll: { height: 52, marginHorizontal: 16, marginBottom: 12, flexGrow: 0, flexShrink: 0, borderRadius: 16, backgroundColor: '#E5E5EA' },
+  modes: { flex: 1, flexDirection: 'row', padding: 4 },
+  modeIndicator: { position: 'absolute', left: 4, top: 4, bottom: 4, backgroundColor: '#fff', borderRadius: BUTTON_RADIUS },
+  mode: { borderRadius: BUTTON_RADIUS, flex: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, },
+  modeSelected: { backgroundColor: '#fff' }, modeText: { fontSize: 13, fontWeight: '600', color: '#6E6E73' }, modeTextSelected: { color: '#111' },
+  more: { borderRadius: BUTTON_RADIUS,  minHeight: 48, alignItems: 'center', justifyContent: 'center', marginVertical: 12,  backgroundColor: '#fff' },
+  container: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  searchButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  searchButton: { borderRadius: BUTTON_RADIUS,  width: 44, height: 44,  backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -268,7 +361,7 @@ const styles = StyleSheet.create({
   empty: { color: '#8E8E93', fontSize: 14, textAlign: 'center', marginTop: 24 },
   sectionRow: {
     gap: 4,
-    backgroundColor: '#F2F2F7',
+    backgroundColor: SCREEN_BACKGROUND,
     paddingHorizontal: 4,
     paddingTop: 6,
     paddingBottom: 12,

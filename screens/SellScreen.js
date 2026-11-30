@@ -1,3 +1,5 @@
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
+import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import ScreenHeader from '../components/ScreenHeader';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -13,6 +15,7 @@ import {
   Easing,
   Pressable,
   Keyboard,
+  Alert,
 } from 'react-native';
 import { Search, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -36,6 +39,7 @@ import {
 import CartSheet from './CartSheet';
 import ProductSheet from './ProductSheet';
 import CheckoutScreen from './CheckoutScreen';
+import usePosDraft from '../hooks/usePosDraft';
 import { SellSkeleton } from '../components/Skeleton';
 
 const METHOD_LABELS = { cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transferencia' };
@@ -81,11 +85,10 @@ function TabPill({ id, name, selected, onPress, a11yLabel, onMeasure }) {
   );
 }
 
-export default function SellScreen({ active, onFullscreenChange }) {
+export default function SellScreen({ active, onBack }) {
   const insets = useSafeAreaInsets();
-  // La barra flotante ocupa ~85pt sobre el área segura: el botón
-  // se eleva dinámicamente para nunca chocar con ella.
-  const barClearance = Math.max(insets.bottom, 0) + 92;
+  // El POS no tiene barra inferior: reserva solo el área segura.
+  const barClearance = Math.max(insets.bottom, 16) + 12;
   // Catálogo cacheado: el tab abre al instante en la 2ª visita.
   const [products, setProducts] = useState(() => {
     const s = peekMyStore();
@@ -95,7 +98,7 @@ export default function SellScreen({ active, onFullscreenChange }) {
     const s = peekMyStore();
     return (s && peekCategories(s.org.id)) || [];
   });
-  const [toolbarHeight, setToolbarHeight] = useState(160);
+  const [toolbarHeight, setToolbarHeight] = useState(() => categories.length ? 120 : 72);
   const catalogOffsets = useRef({});
   const [activeCat, setActiveCat] = useState(null); // null = Todo
   const [loading, setLoading] = useState(() => {
@@ -109,10 +112,8 @@ export default function SellScreen({ active, onFullscreenChange }) {
   const catalogScroll = (key) => event => {
     catalogOffsets.current[key] = Math.max(0, event.nativeEvent.contentOffset.y);
   };
-  const [cart, setCart] = useState({}); // id -> { ...product, qty }
-  const [coupon, setCoupon] = useState(null); // { id, code, type, value }
-  const [customer, setCustomer] = useState({ name: '', phone: '' });
-  const [method, setMethod] = useState('cash');
+  const draft = usePosDraft();
+  const { cart, setCart, coupon, setCoupon, customer, setCustomer, method, setMethod } = draft;
   const [cartOpen, setCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [editingLine, setEditingLine] = useState(null);
@@ -149,21 +150,12 @@ export default function SellScreen({ active, onFullscreenChange }) {
 
   React.useEffect(() => {
     mounted.current = true;
-    load();
-  }, [load]);
-
-  // Refresca el catálogo en background al volver al tab.
-  React.useEffect(() => {
-    if (active && mounted.current) load();
+    if (active) load();
+    return () => { mounted.current = false; };
   }, [active, load]);
 
-  // El cobro es flujo completo: oculta la barra de navegación.
-  React.useEffect(() => {
-    onFullscreenChange?.(!checkoutOpen);
-  }, [checkoutOpen, onFullscreenChange]);
-
   const add = useCallback((product, qty = 1, selection = null) =>
-    setCart(current => addCartLine(current, product, qty, selection)), []);
+    setCart(current => addCartLine(current, product, qty, selection)), [setCart]);
 
   const editProduct = (line) => {
     Keyboard.dismiss();
@@ -197,7 +189,7 @@ export default function SellScreen({ active, onFullscreenChange }) {
   // Sin líneas no hay cupón que aplicar.
   React.useEffect(() => {
     if (lines.length === 0 && coupon) setCoupon(null);
-  }, [lines.length, coupon]);
+  }, [lines.length, coupon, setCoupon]);
 
   const applyCoupon = async (code) => {
     const { org } = await getMyStore();
@@ -291,6 +283,7 @@ export default function SellScreen({ active, onFullscreenChange }) {
     checkingQuickAdd.current[p.id] = true;
     getProductOptions(p.id)
       .then((data) => {
+        if (!mounted.current) return;
         if (hasOptions(data)) setSelectedProduct(p);
         else {
           add(p, 1);
@@ -298,6 +291,7 @@ export default function SellScreen({ active, onFullscreenChange }) {
         }
       })
       .catch(() => {
+        if (!mounted.current) return;
         add(p, 1);
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       })
@@ -330,9 +324,9 @@ export default function SellScreen({ active, onFullscreenChange }) {
       });
       setSuccess(order);
       setPaidMethod(method);
-      setCart({});
-      setCoupon(null);
-      setCustomer({ name: '', phone: '' });
+      // Keep the successful charge visible even if local storage fails.
+      // Clearing memory immediately prevents submitting the same draft again.
+      draft.clear().catch(() => Alert.alert('Venta cobrada', 'No se pudo limpiar el borrador del dispositivo. No vuelvas a cobrar esta venta.'));
       setCartOpen(false);
       setCheckoutOpen(false);
     } catch (err) {
@@ -356,12 +350,33 @@ export default function SellScreen({ active, onFullscreenChange }) {
     }}
   />;
 
-  if (loading) {
-    return <SellSkeleton />;
+  const leavePos = () => {
+    Keyboard.dismiss();
+    if (!lines.length) { onBack(); return; }
+    Alert.alert('Venta en curso', 'Puedes guardar esta venta para continuarla más tarde.', [
+      { text: 'Seguir vendiendo', style: 'cancel' },
+      { text: 'Guardar y salir', onPress: () => draft.flush().then(onBack).catch(() => setError('No se pudo guardar la venta. Inténtalo de nuevo.')) },
+      { text: 'Descartar venta', style: 'destructive', onPress: () => draft.clear().then(onBack).catch(() => setError('No se pudo descartar el borrador. Inténtalo de nuevo.')) },
+    ]);
+  };
+  if (draft.error) return <View style={styles.container}>
+    <ScreenHeader onBack={onBack} title="Punto de venta" />
+    <View style={styles.center}>
+      <Text style={styles.error}>{draft.error}</Text>
+      <TouchableOpacity style={styles.button} onPress={draft.retry}><Text style={styles.buttonText}>Reintentar</Text></TouchableOpacity>
+      {draft.canDiscard && <TouchableOpacity style={styles.button} onPress={() => Alert.alert('Descartar borrador', 'Se eliminará la venta guardada en este dispositivo.', [
+        { text: 'Cancelar', style: 'cancel' }, { text: 'Descartar', style: 'destructive', onPress: () => draft.clear().catch(() => {}) },
+      ])}><Text style={styles.buttonText}>Descartar borrador</Text></TouchableOpacity>}
+    </View>
+  </View>;
+  if (loading || draft.loading) {
+    return <SellSkeleton onBack={onBack} />;
   }
 
   if (success) {
     return (
+      <View style={styles.container}>
+      <ScreenHeader onBack={leavePos} title="Punto de venta" />
       <View style={styles.center}>
         <Text style={styles.okCheck}>✓</Text>
         <Text style={styles.okTitle}>Venta registrada</Text>
@@ -376,6 +391,7 @@ export default function SellScreen({ active, onFullscreenChange }) {
         >
           <Text style={styles.buttonText}>Nueva venta</Text>
         </TouchableOpacity>
+      </View>
       </View>
     );
   }
@@ -413,7 +429,7 @@ export default function SellScreen({ active, onFullscreenChange }) {
     <View style={styles.container}>
       <View style={styles.catalogToolbar}
         onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
-          <ScreenHeader title="Punto de venta" description="Selecciona productos y registra ventas." action={
+          <ScreenHeader onBack={leavePos} title="Punto de venta" action={
             <Pressable style={styles.searchButton} accessibilityRole="button"
               accessibilityLabel={searchOpen ? 'Cerrar búsqueda' : 'Buscar productos'}
               accessibilityState={{ expanded: searchOpen }}
@@ -421,7 +437,7 @@ export default function SellScreen({ active, onFullscreenChange }) {
                 if (searchOpen) { setSearch(''); Keyboard.dismiss(); }
                 setSearchOpen(value => !value);
               }}>
-              {searchOpen ? <X size={22} color="#111" /> : <Search size={22} color="#111" />}
+              {searchOpen ? <X size={20} color="#737373" /> : <Search size={20} color="#737373" />}
             </Pressable>
           } />
       {searchOpen && <TextInput
@@ -437,6 +453,9 @@ export default function SellScreen({ active, onFullscreenChange }) {
         onSubmitEditing={Keyboard.dismiss}
       />}
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {draft.saveError ? <Pressable onPress={() => draft.flush().catch(() => {})} accessibilityRole="button" accessibilityLabel="Reintentar guardar venta">
+        <Text style={styles.error}>{draft.saveError} Toca para reintentar.</Text>
+      </Pressable> : null}
 
       {categories.length > 0 && (
         <ScrollView
@@ -551,6 +570,7 @@ export default function SellScreen({ active, onFullscreenChange }) {
         lines={lines}
         taxRate={taxRate}
         onChangeQty={changeQty}
+        onClearCart={() => draft.clear()}
         coupon={coupon}
         discount={discount}
         onApplyCoupon={applyCoupon}
@@ -566,15 +586,15 @@ export default function SellScreen({ active, onFullscreenChange }) {
 }
 
 const styles = StyleSheet.create({
-  searchButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  catalogToolbar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, backgroundColor: '#F2F2F7', paddingBottom: 16 },
-  container: { flex: 1, backgroundColor: '#F2F2F7', overflow: 'hidden' },
+  searchButton: { borderRadius: BUTTON_RADIUS,  width: 44, height: 44,  backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  catalogToolbar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, backgroundColor: SCREEN_BACKGROUND, paddingBottom: 16 },
+  container: { flex: 1, backgroundColor: SCREEN_BACKGROUND, overflow: 'hidden' },
   center: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
-    backgroundColor: '#F2F2F7',
+    backgroundColor: SCREEN_BACKGROUND,
   },
   search: {
     backgroundColor: '#E3E3E8',
@@ -593,12 +613,12 @@ const styles = StyleSheet.create({
   // Píldoras de 40pt con feedback instantáneo al tocar (§1).
   tabsScroll: { height: 48, marginTop: 0, flexGrow: 0, flexShrink: 0 },
   tabs: { paddingHorizontal: 16, alignItems: 'center', gap: 8 },
-  tab: {
+  tab: { borderRadius: BUTTON_RADIUS,
     height: 40,
     flexShrink: 0,
     maxWidth: 240,
     paddingHorizontal: 16,
-    borderRadius: 999,
+
     backgroundColor: '#fff',
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.06)',
@@ -637,9 +657,9 @@ const styles = StyleSheet.create({
     left: 16,
     right: 16,
   },
-  viewOrder: {
+  viewOrder: { borderRadius: BUTTON_RADIUS,
     backgroundColor: '#000',
-    borderRadius: 18,
+
     height: 60,
     flexDirection: 'row',
     alignItems: 'center',
@@ -662,9 +682,9 @@ const styles = StyleSheet.create({
   },
   viewQtyText: { color: '#000', fontSize: 13, fontWeight: '800' },
   viewOrderText: { color: '#fff', fontWeight: '800', fontSize: 15 },
-  button: {
+  button: { borderRadius: BUTTON_RADIUS,
     backgroundColor: '#000',
-    borderRadius: 999,
+
     height: 50,
     alignItems: 'center',
     justifyContent: 'center',
