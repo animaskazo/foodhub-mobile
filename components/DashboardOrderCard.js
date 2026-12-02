@@ -1,0 +1,43 @@
+import React from 'react';
+import { View, Text, Image, Pressable, StyleSheet } from 'react-native';
+import { fmtMoney, isCounted, STATUS_LABELS } from '../lib/store';
+import { formatOrderDate } from '../lib/orderDate';
+import { orderWait, paymentState, nextOrderAction } from '../lib/orderExperience';
+import { useOrderExperience } from './OrderExperience';
+import OrderStatusChips from './OrderStatusChips';
+import OrderActions from './OrderActions';
+
+export default function DashboardOrderCard({ order, onPress, onEditStatus, onOrderUpdated, prepMinutes = 0 }) {
+  const experience = useOrderExperience();
+  const wait = orderWait(order, prepMinutes, experience?.now);
+  const code = String(order.order_number || order.id.slice(0, 6));
+  const customer = order.customer_name?.trim() || 'Sin nombre';
+  const date = formatOrderDate(order.created_at).replace(' - ', ' a las ');
+  const payment = paymentState(order);
+  const status = STATUS_LABELS[order.status] || order.status;
+  return <View style={s.card}>
+    <Pressable onPress={onPress} accessibilityRole="button"
+      accessibilityLabel={`Pedido ${code}, ${customer}, ${date}, ${status}, ${payment.label}, ${fmtMoney(order.total)}`}
+      style={({ pressed }) => [s.body, pressed && { opacity: 0.6 }]}>
+      <View style={s.heading}>
+        <Text style={s.code} numberOfLines={1}>{code.includes('#') ? code : `#${code}`}</Text>
+        <View style={s.amountRow}><Text style={[s.amount, !isCounted(order.status) && s.cancelled]}>{fmtMoney(order.total)}</Text><Image source={require('../assets/figma/order-chevron.png')} style={s.chevron} resizeMode="contain" /></View>
+      </View>
+      <View style={s.chips}><OrderStatusChips order={order} late={wait?.late} /></View>
+      <Text style={s.customer} numberOfLines={2}>{customer}</Text>
+      <Text style={s.date}>{date}</Text>
+      {wait?.label === 'Programado' && <Text style={s.scheduled}>Programado</Text>}
+    </Pressable>
+    {!['ready', 'delivered'].includes(order.status) && (onEditStatus || (onOrderUpdated && nextOrderAction(order.status))) && <View style={s.actions}><OrderActions order={order} onEditStatus={onEditStatus} onOrderUpdated={onOrderUpdated} /></View>}
+  </View>;
+}
+const s = StyleSheet.create({
+  card: { borderRadius: 16, backgroundColor: '#fff', marginBottom: 16, padding: 16 },
+  body: {},
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  code: { flex: 1, fontSize: 24, lineHeight: 29, fontWeight: '800', color: '#000', letterSpacing: -0.4 },
+  amountRow: { flexDirection: 'row', alignItems: 'center', gap: 4 }, chevron: { width: 12, height: 12 }, amount: { fontSize: 20, lineHeight: 24, fontWeight: '500', color: '#000', letterSpacing: -0.5 }, cancelled: { color: '#8E8E93', textDecorationLine: 'line-through' },
+  chips: { marginTop: 12 }, customer: { fontSize: 16, lineHeight: 19, fontWeight: '600', color: '#000', marginTop: 16 },
+  date: { fontSize: 12, lineHeight: 15, color: '#111', marginTop: 8 }, scheduled: { fontSize: 12, lineHeight: 18, color: '#6E6E73', marginTop: 4 },
+  actions: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#F2F2F7' },
+});

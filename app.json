@@ -25,7 +25,22 @@
     "plugins": [
       "expo-video",
       "expo-router",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-maps",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Permite a FoodHub acceder a tus fotos y videos para actualizar los productos.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Permite a FoodHub usar el movimiento del teléfono para inclinar el logo de tu negocio."
+        }
+      ]
     ],
     "scheme": "foodhub-mobile"
   }

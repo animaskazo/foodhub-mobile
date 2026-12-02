@@ -1,3 +1,4 @@
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import React, { useRef, useState } from 'react';
 import { Modal, View, Text, TextInput, Pressable, ScrollView, Keyboard, ActivityIndicator, StyleSheet } from 'react-native';
 import { Ticket, CircleCheck, CircleAlert } from 'lucide-react-native';
@@ -51,7 +52,7 @@ export default function CouponSheet({ onClose, onApply, initialCode = '' }) {
   </Modal>;
 }
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F7F7F7' }, scroll: { flex: 1, minHeight: 0 }, content: { padding: 20 },
+  screen: { flex: 1, backgroundColor: SCREEN_BACKGROUND }, scroll: { flex: 1, minHeight: 0 }, content: { padding: 20 },
   ticket: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderStyle: 'dashed', borderColor: '#D1D1D6', padding: 18, alignItems: 'center', gap: 12 },
   title: { fontSize: 20, lineHeight: 26, fontWeight: '600', color: '#111', textAlign: 'center' }, hint: { color: '#6E6E73', fontSize: 14, lineHeight: 21, textAlign: 'center' },
   input: { width: '100%', minHeight: 54, borderRadius: BUTTON_RADIUS, borderWidth: 1, borderColor: '#D1D1D6', paddingHorizontal: 20, color: '#111', fontSize: 18, fontWeight: '600', textAlign: 'center', marginTop: 8 },

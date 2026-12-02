@@ -1,3 +1,4 @@
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { BUTTON_RADIUS, BUTTON_PRIMARY } from '../lib/buttonTheme';
 import ScreenHeader from './ScreenHeader';
 import React, { useRef, useState } from 'react';
@@ -61,12 +62,12 @@ export default function OrderStatusSheet({ order, onClose, onSaved }) {
   </Modal>;
 }
 const s = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: '#F7F7F7', padding: 20, paddingTop: 0 },
+  sheet: { flex: 1, backgroundColor: SCREEN_BACKGROUND, padding: 20, paddingTop: 0 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 20 },
   headingCopy: { flex: 1 }, title: { fontSize: 23, lineHeight: 29, fontWeight: '700', color: '#111', letterSpacing: -0.5 },
   subtitle: { marginTop: 4, fontSize: 14, color: '#6E6E73' },
   close: { borderRadius: BUTTON_RADIUS,  width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E5E5EA', },
-  options: { flex: 1 }, optionsContent: { paddingBottom: 4 },
+  options: { flex: 1 }, optionsContent: { paddingTop: 12, paddingBottom: 4 },
   option: { borderRadius: BUTTON_RADIUS,  flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, padding: 14,  marginBottom: 6, backgroundColor: '#fff', borderWidth: 1, borderColor: 'transparent' },
   selected: { borderColor: '#111' }, optionText: { flex: 1, fontSize: 15, lineHeight: 20, color: '#3A3A3C' }, selectedText: { color: '#111', fontWeight: '600' },
   dot: { width: 9, height: 9, borderRadius: 5 },

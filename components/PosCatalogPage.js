@@ -34,7 +34,7 @@ export default React.memo(function PosCatalogPage({ pageKey, width, products, se
       sections={sections}
       stickySectionHeadersEnabled={false}
       keyExtractor={row => row.map(product => product.id).join(':')}
-      renderSectionHeader={({ section }) => <Text style={styles.section}>{section.name} · {section.count}</Text>}
+      renderSectionHeader={({ section }) => <Text accessibilityRole="header" style={[styles.section, section.key !== sections[0]?.key && styles.nextSection]}>{section.name} <Text style={styles.sectionCount}>{section.count} {section.count === 1 ? 'producto' : 'productos'}</Text></Text>}
       renderItem={({ item: pair }) => <View style={styles.row}>
         {pair.map(product => <View key={product.id} style={styles.cell}>{renderCard({ item: product })}</View>)}
         {pair.length === 1 && <View style={styles.cell} />}
@@ -45,7 +45,7 @@ export default React.memo(function PosCatalogPage({ pageKey, width, products, se
       numColumns={2}
       keyExtractor={product => product.id}
       columnWrapperStyle={styles.row}
-      ListHeaderComponent={<Text style={styles.section}>{title} · {products.length}</Text>}
+      ListHeaderComponent={<Text accessibilityRole="header" style={styles.section}>{title} <Text style={styles.sectionCount}>{products.length} {products.length === 1 ? 'producto' : 'productos'}</Text></Text>}
       renderItem={renderCard}
       ListEmptyComponent={<Text style={styles.empty}>Sin productos para esta selección.</Text>}
     />}
@@ -53,6 +53,8 @@ export default React.memo(function PosCatalogPage({ pageKey, width, products, se
 });
 const styles = StyleSheet.create({
   list: { flex: 1 }, row: { flexDirection: 'row', gap: 10 }, cell: { flex: 1 },
-  section: { fontSize: 15, fontWeight: '700', color: '#000', marginTop: 8, marginBottom: 6, paddingHorizontal: 4 },
+  section: { fontSize: 18, lineHeight: 24, fontWeight: '600', color: '#000', marginTop: 8, marginBottom: 16, paddingHorizontal: 4 },
+  sectionCount: { fontSize: 16, fontWeight: '500', color: '#111' },
+  nextSection: { marginTop: 24 },
   empty: { color: '#8E8E93', fontSize: 13, textAlign: 'center', marginTop: 24 },
 });

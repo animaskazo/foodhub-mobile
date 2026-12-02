@@ -1,3 +1,4 @@
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import CouponSheet from '../components/CouponSheet';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import ScreenHeader from '../components/ScreenHeader';
@@ -249,7 +250,7 @@ export default function CartSheet({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F7F7F7', paddingTop: 0 },
+  container: { flex: 1, backgroundColor: SCREEN_BACKGROUND, paddingTop: 0 },
   grabber: {
     width: 36,
     height: 5,
@@ -274,8 +275,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   subtitle: { fontSize: 13, color: '#8E8E93', paddingHorizontal: 20, marginTop: 2 },
-  body: { flex: 1, marginTop: 12 },
-  bodyContent: { paddingHorizontal: 16, paddingBottom: 16 },
+  body: { flex: 1 },
+  bodyContent: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
   section: {
     fontSize: 15,
     fontWeight: '700',
@@ -303,7 +304,7 @@ const styles = StyleSheet.create({
   },
   rowLast: { borderBottomWidth: 0 },
   empty: { padding: 16, paddingLeft: 2, color: '#8E8E93', fontSize: 14 },
-  thumb: { width: 52, height: 52, borderRadius: 13, backgroundColor: '#F7F7F7' },
+  thumb: { width: 52, height: 52, borderRadius: 13, backgroundColor: SCREEN_BACKGROUND },
   thumbFallback: { alignItems: 'center', justifyContent: 'center' },
   thumbText: { fontSize: 18, fontWeight: '800', color: '#C7C7CC' },
   lineInfo: { flex: 1, marginLeft: 16, marginRight: 16 },
@@ -314,7 +315,7 @@ const styles = StyleSheet.create({
   editText: { fontSize: 13, fontWeight: '600', color: '#000', textDecorationLine: 'underline' },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   step: { borderRadius: BUTTON_RADIUS,
-    backgroundColor: '#F7F7F7',
+    backgroundColor: SCREEN_BACKGROUND,
     width: 32,
     height: 32,
 
@@ -329,7 +330,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 0,
     paddingBottom: 28,
-    backgroundColor: '#F7F7F7',
+    backgroundColor: SCREEN_BACKGROUND,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: '#E5E5EA',
   },
@@ -355,7 +356,7 @@ const styles = StyleSheet.create({
   couponInputRow: { flexDirection: 'row', gap: 8 },
   couponInput: {
     flex: 1,
-    backgroundColor: '#F7F7F7',
+    backgroundColor: SCREEN_BACKGROUND,
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.1)',
     borderRadius: 12,
@@ -370,7 +371,7 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
 
-    backgroundColor: '#F7F7F7',
+    backgroundColor: SCREEN_BACKGROUND,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -393,7 +394,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
 
-    backgroundColor: '#F7F7F7',
+    backgroundColor: SCREEN_BACKGROUND,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -406,9 +407,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: '#E5E5EA',
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    borderRadius: 16,
+    padding: 16,
     marginHorizontal: 16,
     marginBottom: 24,
   },

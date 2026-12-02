@@ -1,3 +1,4 @@
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import ScreenHeader from './ScreenHeader';
 import React, { useRef, useState } from 'react';
@@ -75,7 +76,7 @@ const s = StyleSheet.create({
   trigger: { borderRadius: BUTTON_RADIUS,  flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 12,  backgroundColor: '#fff' },
   triggerText: { fontSize: 13, fontWeight: '600', color: '#111' },
   overlay: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: '#0006' },
-  sheet: { width: '100%', maxWidth: 500, maxHeight: '90%', padding: 20, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: '#F7F7F7' },
+  sheet: { width: '100%', maxWidth: 500, maxHeight: '90%', padding: 20, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: SCREEN_BACKGROUND },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   title: { flex: 1, fontSize: 22, lineHeight: 28, fontWeight: '800', color: '#111' },
   close: { borderRadius: BUTTON_RADIUS,  width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

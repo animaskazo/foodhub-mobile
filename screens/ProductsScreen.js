@@ -14,7 +14,7 @@ import { getManagedProducts, getManagedCategories, peekManagedProducts, peekMana
 import { groupProducts } from '../lib/productGroups';
 import TabBar, { TAB_BAR_CLEARANCE } from '../components/TabBar';
 import { MAIN_TABS } from '../components/MainTabs';
-import { Bone, SkeletonSlot } from '../components/Skeleton';
+import { Bone, SkeletonSlot, SkeletonLines } from '../components/Skeleton';
 
 export default function ProductsScreen() {
   const [products, setProducts] = useState(() => peekManagedProducts(peekMyStore()?.org?.id) || []);
@@ -95,21 +95,21 @@ export default function ProductsScreen() {
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}
       renderSectionHeader={({ section }) => <View style={s.categoryHeader}>
-        <SkeletonSlot loading={loading}><Text style={s.categoryTitle}>{section.title}</Text>
+        <SkeletonSlot loading={loading} placeholder={<SkeletonLines widths={['38%', '22%']} height={12} gap={12} />}><Text style={s.categoryTitle}>{section.title}</Text>
           <Text style={s.categoryCount}>{section.data.length} {section.data.length === 1 ? 'producto' : 'productos'} · {section.data.filter(product => product.status === 'available').length} disponibles</Text>
         </SkeletonSlot>
       </View>}
       renderSectionFooter={() => <View style={{ height: 12 }} />}
       renderItem={({ item, index, section }) => <View style={[s.row, index === 0 && s.first, index === section.data.length - 1 && s.last]}>
+        <Pressable style={s.productLink} disabled={loading || !!pending[item.id]} accessibilityRole="button" accessibilityLabel={`Editar ${item.name}`} onPress={() => router.push({ pathname: '/product-editor', params: { id: item.id } })}>
         <SkeletonSlot loading={loading} placeholder={<Bone width={48} height={48} radius={12} />}>
           {item.image ? <Image source={{ uri: item.image }} style={s.image} /> : <View style={[s.image, s.fallback]}><Package size={22} color="#8E8E93" /></View>}
         </SkeletonSlot>
-        <View style={s.identity}><SkeletonSlot loading={loading} placeholder={<View>
-          <Bone width="80%" height={20} /><Bone width="45%" height={20} style={{ marginTop: 3 }} />
-        </View>}>
+        <View style={s.identity}><SkeletonSlot loading={loading} placeholder={<SkeletonLines widths={['72%', '38%']} style={{ paddingTop: 4 }} />}>
           <Text style={s.name} numberOfLines={2}>{item.name}</Text>
           <Text style={s.price}>{item.isFrom ? 'Desde ' : ''}{fmtMoney(item.price)}</Text>
         </SkeletonSlot></View>
+        </Pressable>
         <View style={s.control}>
           {pending[item.id] && <ActivityIndicator size="small" color="#8E8E93" />}
           <SkeletonSlot loading={loading} placeholder={<Bone width={51} height={31} radius={16} />}>
@@ -128,9 +128,10 @@ const s = StyleSheet.create({
   categoryHeader: { paddingHorizontal: 4, paddingTop: 6, paddingBottom: 12 },
   categoryTitle: { fontSize: 22, lineHeight: 28, fontWeight: '800', color: '#111' },
   categoryCount: { fontSize: 13, lineHeight: 20, color: '#6E6E73', marginTop: 4 },
+  productLink: { flex: 1, flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 64 },
   price: { fontSize: 14, lineHeight: 20, fontWeight: '400', color: '#000', marginTop: 3 },
   searchButton: { borderRadius: BUTTON_RADIUS,  width: 44, height: 44,  backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#E3E3E8', borderRadius: 12, paddingHorizontal: 12, height: 38, marginHorizontal: 16, marginBottom: 4 },
   search: { flex: 1, fontSize: 16, color: '#000', height: '100%' },
-  screen: { flex: 1, backgroundColor: '#fff' }, subtitle: { fontSize: 13, lineHeight: 19, color: '#8E8E93', marginTop: 5 }, list: { paddingHorizontal: 16, paddingBottom: TAB_BAR_CLEARANCE, flexGrow: 1 }, row: { flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 92, padding: 14, backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E5E5EA' }, first: { borderTopLeftRadius: 14, borderTopRightRadius: 14 }, last: { borderBottomLeftRadius: 14, borderBottomRightRadius: 14, borderBottomWidth: 0 }, image: { width: 48, height: 48, borderRadius: 12, backgroundColor: SCREEN_BACKGROUND }, fallback: { justifyContent: 'center', alignItems: 'center' }, identity: { flex: 1, minWidth: 0 }, name: { minHeight: 20, fontSize: 15, lineHeight: 20, fontWeight: '700', color: '#000' }, control: { width: 80, justifyContent: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 6 }, error: { paddingHorizontal: 20, paddingBottom: 12 }, errorText: { color: '#FF3B30', fontSize: 13 }, retry: { borderRadius: BUTTON_RADIUS,  minHeight: 44, justifyContent: 'center' }, retryText: { fontSize: 14, fontWeight: '600', color: '#000' }, empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 }, emptyTitle: { fontSize: 18, fontWeight: '700', marginTop: 12 },
+  screen: { flex: 1, backgroundColor: '#fff' }, subtitle: { fontSize: 13, lineHeight: 19, color: '#8E8E93', marginTop: 5 }, list: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: TAB_BAR_CLEARANCE, flexGrow: 1 }, row: { flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 92, padding: 14, backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E5E5EA' }, first: { borderTopLeftRadius: 14, borderTopRightRadius: 14 }, last: { borderBottomLeftRadius: 14, borderBottomRightRadius: 14, borderBottomWidth: 0 }, image: { width: 48, height: 48, borderRadius: 12, backgroundColor: SCREEN_BACKGROUND }, fallback: { justifyContent: 'center', alignItems: 'center' }, identity: { flex: 1, minWidth: 0, minHeight: 64, justifyContent: 'center' }, name: { minHeight: 20, fontSize: 15, lineHeight: 20, fontWeight: '700', color: '#000' }, control: { width: 80, justifyContent: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 6 }, error: { paddingHorizontal: 20, paddingBottom: 12 }, errorText: { color: '#FF3B30', fontSize: 13 }, retry: { borderRadius: BUTTON_RADIUS,  minHeight: 44, justifyContent: 'center' }, retryText: { fontSize: 14, fontWeight: '600', color: '#000' }, empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 }, emptyTitle: { fontSize: 18, fontWeight: '700', marginTop: 12 },
 });

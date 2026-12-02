@@ -1,3 +1,4 @@
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import Image from './SkeletonImage';
 import React from 'react';
@@ -77,7 +78,7 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     aspectRatio: 1,
-    backgroundColor: '#F7F7F7',
+    backgroundColor: SCREEN_BACKGROUND,
     borderRadius: 16,
     overflow: 'hidden',
     marginBottom: 10,
@@ -87,7 +88,7 @@ const styles = StyleSheet.create({
   cardImage: {
     width: '100%',
     height: '100%',
-    backgroundColor: '#F7F7F7',
+    backgroundColor: SCREEN_BACKGROUND,
   },
   cardFallback: { alignItems: 'center', justifyContent: 'center' },
   cardFallbackText: { fontSize: 32, fontWeight: '800', color: '#8E8E93' },

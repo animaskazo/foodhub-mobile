@@ -4,19 +4,19 @@ import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { ChevronLeft, X } from 'lucide-react-native';
 
 // Equal side slots keep the title centered independently of the available actions.
-export default function ScreenHeader({ title, action, onBack, onClose, backDisabled = false, closeDisabled = false, style, trailing, variant = 'navigation' }) {
+export default function ScreenHeader({ title, action, actionWidth = 44, leading, onBack, onClose, backDisabled = false, closeDisabled = false, style, trailing, variant = 'navigation' }) {
   const sheet = variant === 'sheet' || !!onClose;
   return <View style={[styles.header, style]}>
     <View style={[styles.titleRow, sheet && styles.sheetRow]}>
-      {(!sheet || onBack) && <View style={styles.side}>
-        {onBack && <Pressable onPress={onBack} disabled={backDisabled} accessibilityRole="button" accessibilityLabel="Volver"
+      {(!sheet || onBack) && <View style={[styles.side, { width: actionWidth }, actionWidth > 44 && { alignItems: 'flex-start' }]}>
+        {leading || (onBack && <Pressable onPress={onBack} disabled={backDisabled} accessibilityRole="button" accessibilityLabel="Volver"
           accessibilityState={{ disabled: backDisabled }} style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
           <ChevronLeft size={21} color="#737373" />
-        </Pressable>}
+        </Pressable>)}
       </View>}
       <Text accessibilityRole="header" style={[styles.title, sheet && styles.sheetTitle]} numberOfLines={sheet ? 2 : 1}>{title}</Text>
       {trailing}
-      <View style={[styles.side, sheet && styles.sheetSide]}>
+      <View style={[styles.side, { width: actionWidth }, actionWidth > 44 && { alignItems: 'flex-end' }, sheet && styles.sheetSide]}>
         {action || (onClose && <Pressable onPress={onClose} disabled={closeDisabled} accessibilityRole="button" accessibilityLabel="Cerrar"
           accessibilityState={{ disabled: closeDisabled }} style={({ pressed }) => [styles.iconButton, sheet && styles.sheetClose, pressed && styles.pressed]}>
           <X size={sheet ? 23 : 20} color="#737373" />
@@ -26,7 +26,7 @@ export default function ScreenHeader({ title, action, onBack, onClose, backDisab
   </View>;
 }
 const styles = StyleSheet.create({
-  header: { backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#D8D8D8', marginBottom: 12 },
+  header: { backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#D8D8D8', marginBottom: 0 },
   titleRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, minHeight: 44 },
   side: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   iconButton: { borderRadius: BUTTON_RADIUS,  width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },

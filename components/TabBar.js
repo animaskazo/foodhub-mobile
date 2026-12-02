@@ -1,3 +1,4 @@
+import { ACCENT_BLUE } from '../lib/colors';
 import { BUTTON_RADIUS, BUTTON_PRIMARY } from '../lib/buttonTheme';
 import React, { useEffect, useState } from 'react';
 import {
@@ -18,7 +19,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // Espacio libre que las pantallas deben dejar abajo para que el
 // contenido nunca quede oculto tras la barra flotante.
 export const TAB_BAR_CLEARANCE = 96;
-const POS_ACCENT = '#0649D9';
 const FOOTER_HEIGHT = 54;
 
 function TabButton({ tab: { id, label, Icon }, selected, reduceMotion, onChange }) {
@@ -108,13 +108,13 @@ const styles = StyleSheet.create({
     right: 16,
     height: FOOTER_HEIGHT,
   },
-  draftBadge: { position: 'absolute', top: -3, right: -3, backgroundColor: '#fff', borderWidth: 2, borderColor: POS_ACCENT, borderRadius: 12, minWidth: 24, height: 24, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
-  draftCount: { color: POS_ACCENT, fontSize: 11, fontWeight: '700' },
+  draftBadge: { position: 'absolute', top: -3, right: -3, backgroundColor: '#fff', borderWidth: 2, borderColor: ACCENT_BLUE, borderRadius: 12, minWidth: 24, height: 24, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
+  draftCount: { color: ACCENT_BLUE, fontSize: 11, fontWeight: '700' },
   draftCaption: { position: 'absolute', right: 0, bottom: 64, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E5E5EA' },
   draftCaptionText: { fontSize: 12, fontWeight: '600', color: '#111' },
   posWrap: { position: 'absolute', top: 0, right: 0, width: FOOTER_HEIGHT, height: FOOTER_HEIGHT },
   posButton: { borderRadius: BUTTON_RADIUS,
-    width: FOOTER_HEIGHT, height: FOOTER_HEIGHT,  backgroundColor: POS_ACCENT, borderWidth: 1, borderColor: POS_ACCENT,
+    width: FOOTER_HEIGHT, height: FOOTER_HEIGHT,  backgroundColor: ACCENT_BLUE, borderWidth: 1, borderColor: ACCENT_BLUE,
     alignItems: 'center', justifyContent: 'center',
   },
   bar: { position: 'absolute', top: 0, left: 0, right: FOOTER_HEIGHT + 12, height: FOOTER_HEIGHT, backgroundColor: '#fff', borderRadius: 18, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: '#D8D8D8' },

@@ -208,3 +208,100 @@ test('El total sin IVA usa el impuesto registrado y no vuelve a sumar delivery n
   assert.equal(orderTotalSummary({total:null,delivery_fee:'invalid'}).deliveryFee,0);
   assert.equal(orderTotalSummary({}).deliveryLabel,'Sin especificar');
 });
+
+test('El filtro combina origen, entrega y programación sin confundir retiro con local', async () => {
+  const { orderMatchesFilter: matches } = await moduleFrom(source('lib/orderFilters.js'));
+  const onlineDelivery = { order_type: 'online', delivery_type: 'delivery', payments: [] };
+  assert.equal(matches(onlineDelivery, 'online'), true);
+  assert.equal(matches(onlineDelivery, 'delivery'), true);
+  assert.equal(matches(onlineDelivery, 'pickup'), false);
+  assert.equal(matches({ order_type: 'delivery', delivery_type: 'pickup' }, 'delivery'), false);
+  assert.equal(matches({ order_type: 'pickup' }, 'local'), false);
+  assert.equal(matches({ order_type: 'dine_in' }, 'local'), true);
+  assert.equal(matches({ payments: [{ method: 'whatsapp_pay' }] }, 'whatsapp'), true);
+  assert.equal(matches({ payments: [{ method: 'online_gateway' }] }, 'online'), true);
+  assert.equal(matches({ status: 'scheduled' }, 'scheduled'), true);
+  assert.equal(matches({ status: 'delivered', scheduled_at: at }, 'scheduled'), true);
+  assert.equal(matches({}, 'scheduled'), false);
+  assert.equal(matches({}, 'all'), true);
+});
+
+test('Variantes importadas varias veces se muestran una vez con el precio más reciente', async () => {
+  const variants = await moduleFrom(source('lib/productVariants.js'));
+  const groups = variants.normalizeVariantGroups([
+    { id: 'old', name: ' Variantes ', created_at: '2026-10-01', variant_options: [
+      { id: 'old-medium', name: 'Mediana', price_modifier: -1999 }, { id: 'old-large', name: 'Familiar', price_modifier: 0 },
+    ] },
+    { id: 'new', name: 'VARIANTES', created_at: '2026-11-01', variant_options: [
+      { id: 'new-large', name: 'Familiar', price_modifier: 0 }, { id: 'new-medium', name: 'Mediana', price_modifier: -2000 },
+    ] },
+  ]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].id, 'new');
+  assert.equal(groups[0].options.find(option => option.name === 'Mediana').price, -2000);
+  assert.deepEqual(variants.mergeVariantSelection({ old: 'old-medium' }, groups), { new: 'new-medium' });
+  const price = await moduleFrom(source('lib/productPrice.js').replace("import { normalizeVariantGroups } from './productVariants';", source('lib/productVariants.js')));
+  assert.deepEqual(price.productPrice({ base_price: 12900, variant_groups: [
+    { name: 'Variantes', variant_options: [{ name: 'Mediana', price_modifier: -2000 }] },
+    { name: ' variantes ', variant_options: [{ name: 'Mediana', price_modifier: -1999 }] },
+  ] }), { price: 10900, isFrom: true });
+});
+
+test('El selector muestra precios completos y conserva grupos diferentes y opciones activas', async () => {
+  const variants = await moduleFrom(source('lib/productVariants.js'));
+  const groups = variants.normalizeVariantGroups([
+    { id: 'size', name: 'Tamaño', is_required: true, variant_options: [
+      { id: 'a', name: 'A', price_modifier: 0, sort_order: 0 },
+      { id: 'b', name: 'B', price_modifier: 4000, sort_order: 1 },
+      { id: 'c', name: 'C', price_modifier: 8000, sort_order: 2 },
+      { id: 'hidden', name: 'Oculta', price_modifier: 1, is_active: false },
+    ] },
+    { id: 'sauce', name: 'Salsa', variant_options: [{ id: 'salsa', name: 'Especial', price_modifier: 500 }] },
+  ]);
+  const size = groups.find(group => group.id === 'size');
+  assert.equal(size.options.length, 3);
+  assert.deepEqual(size.options.map(option => variants.variantProductPrice(12900, groups, {}, 'size', option)), [12900, 16900, 20900]);
+  assert.equal(variants.variantProductPrice(12900, groups, { sauce: 'salsa' }, 'size', size.options[1]), 17400);
+  assert.deepEqual(variants.mergeVariantSelection({}, groups), { size: 'a' });
+  assert.equal(variants.normalizeVariantGroups([
+    { name: 'Opciones', variant_options: [{ name: 'Tamaño', price_modifier: 0 }] },
+    { name: 'Opciones', variant_options: [{ name: 'Sabor', price_modifier: 0 }] },
+  ]).length, 2);
+});
+
+test('El detalle presenta la antigüedad sin inventar tiempo en cocina y conserva datos reales del pago', async () => {
+  const display = await moduleFrom(source('lib/orderDetailPresentation.js'));
+  const now = Date.parse('2026-11-28T15:14:00.000Z');
+  assert.equal(display.orderTimingText({status:'confirmed',created_at:at},now),'El pedido ingresó hace 14 minutos');
+  assert.equal(display.orderTimingText({status:'preparing',created_at:at},now),'En cocina · ingresó hace 14 minutos');
+  assert.equal(display.orderTimingText({status:'confirmed',created_at:'invalid'},now),null);
+  assert.deepEqual(display.paymentDetailsText({payments:[{status:'pending',method:'card',amount:100}]}),{description:'',reference:''});
+  assert.deepEqual(display.paymentDetailsText({payments:[{status:'paid',method:'card',amount:100,reference_code:'not-an-online-id'}]}),{description:'El cliente pagó con Tarjeta',reference:''});
+  assert.deepEqual(display.paymentDetailsText({payments:[{status:'paid',method:'online_gateway',amount:100,klap_order_id:'real-id'}]}),{description:'El cliente pagó con Klap',reference:'real-id'});
+  assert.deepEqual(display.paymentDetailsText({payments:[{status:'paid',method:'cash',amount:40},{status:'paid',method:'card',amount:60}]}),{description:'El cliente pagó con Efectivo y Tarjeta',reference:''});
+});
+
+test('Los casos de pago del card distinguen el saldo pendiente del cobro completado y bloquean cobros anulados', async () => {
+  const display = await moduleFrom(source('lib/orderDetailPresentation.js'));
+  for (const status of ['pending', 'preparing', 'ready', 'delivered']) {
+    assert.equal(display.paymentCardPresentation({key:'pending'}, status, true).canRegister, true);
+  }
+  for (const status of ['cancelled', 'refunded']) {
+    assert.equal(display.paymentCardPresentation({key:'pending'}, status, true).canRegister, false);
+  }
+  const paid = display.paymentCardPresentation({key:'paid'}, 'delivered', true);
+  assert.equal(paid.label, 'El pedido ha sido pagado');
+  assert.equal(paid.tone, 'paid');
+  assert.equal(paid.canRegister, false);
+  assert.equal(paid.showMethod, true);
+  const partial = display.paymentCardPresentation({key:'partial'}, 'confirmed', true);
+  assert.equal(partial.label, 'Pedido con pago parcial');
+  assert.equal(partial.canRegister, true);
+  for (const key of ['refunded', 'free']) {
+    const result = display.paymentCardPresentation({key,label:key}, 'delivered', true);
+    assert.equal(result.label,key);
+    assert.equal(result.showMethod,false);
+    assert.equal(result.canRegister,false);
+  }
+  assert.equal(display.paymentCardPresentation({key:'pending'}, 'confirmed', false).canRegister,false);
+});
