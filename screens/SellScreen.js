@@ -17,7 +17,7 @@ import {
   Keyboard,
   Alert,
 } from 'react-native';
-import { Search, X } from 'lucide-react-native';
+import { Search, X, Monitor, ArrowLeftRight } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import PosProductCard from '../components/PosProductCard';
 import PosCatalogPage from '../components/PosCatalogPage';
@@ -35,7 +35,13 @@ import {
   peekProductOptions,
   validateCoupon,
   calcCouponDiscount,
+  getOpenPosOrdersForTable,
+  appendPosItemsToOrder,
+  payOpenPosTableOrders,
+  getPosTables,
 } from '../lib/pos';
+import { makeCartLine } from '../lib/cart';
+import TablePickerSheet from '../components/TablePickerSheet';
 import CartSheet from './CartSheet';
 import ProductSheet from './ProductSheet';
 import CheckoutScreen from './CheckoutScreen';
@@ -113,7 +119,7 @@ export default function SellScreen({ active, onBack }) {
     catalogOffsets.current[key] = Math.max(0, event.nativeEvent.contentOffset.y);
   };
   const draft = usePosDraft();
-  const { cart, setCart, coupon, setCoupon, customer, setCustomer, method, setMethod } = draft;
+  const { cart, setCart, coupon, setCoupon, customer, setCustomer, method, setMethod, table: draftTable, setTable: setDraftTable } = draft;
   const [cartOpen, setCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [editingLine, setEditingLine] = useState(null);
@@ -123,7 +129,14 @@ export default function SellScreen({ active, onBack }) {
   const [taxRate, setTaxRate] = useState(0.19);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(null);
+  const [selectedTable, setSelectedTable] = useState(null);
+  const [tableOrders, setTableOrders] = useState([]);
+  const [tableLoading, setTableLoading] = useState(false);
+  const [tablePickerOpen, setTablePickerOpen] = useState(false);
   const mounted = React.useRef(false);
+  const restoredDraftTable = useRef(null);
+  const actionLock = useRef(false);
+  const tableLoadGeneration = useRef(0);
 
   const load = useCallback(async () => {
     setError('');
@@ -155,7 +168,14 @@ export default function SellScreen({ active, onBack }) {
   }, [active, load]);
 
   const add = useCallback((product, qty = 1, selection = null) =>
-    setCart(current => addCartLine(current, product, qty, selection)), [setCart]);
+    setCart(current => {
+      const next = addCartLine(current, product, qty, selection);
+      for (const [key, line] of Object.entries(next)) {
+        if (current[key]?.savedQty != null) next[key] = { ...line, savedQty: current[key].savedQty };
+        else if (line.savedQty == null) next[key] = { ...line, savedQty: 0 };
+      }
+      return next;
+    }), [setCart]);
 
   const editProduct = (line) => {
     Keyboard.dismiss();
@@ -165,13 +185,14 @@ export default function SellScreen({ active, onBack }) {
     setSelectedProduct({ ...product, id: productId, name: line.name, image: line.image, price: line.basePrice ?? product?.price ?? line.price });
   };
 
-  const canEditProduct = line => canEditCartLine(line, peekProductOptions(line.productId || line.id.split('|')[0]));
+  const canEditProduct = line => !line.savedQty && canEditCartLine(line, peekProductOptions(line.productId || line.id.split('|')[0]));
 
   const changeQty = (id, delta) =>
     setCart((c) => {
       const line = c[id];
       if (!line) return c;
       const qty = line.qty + delta;
+      if (line.savedQty != null && qty < line.savedQty) return c;
       if (qty <= 0) {
         const next = { ...c };
         delete next[id];
@@ -185,6 +206,92 @@ export default function SellScreen({ active, onBack }) {
   const discount = calcCouponDiscount(coupon, linesTotal);
   const total = Math.max(0, linesTotal - discount);
   const count = lines.reduce((acc, l) => acc + l.qty, 0);
+  const unsavedLines = lines.map(line => ({ ...line, qty: Math.max(0, line.qty - (line.savedQty || 0)) })).filter(line => line.qty > 0);
+
+  const loadTable = async table => {
+    const request = ++tableLoadGeneration.current;
+    setSelectedTable(table || null);
+    setError('');
+    restoredDraftTable.current = table?.id || null;
+    setDraftTable(table ? { id: table.id, name: table.name } : null);
+    if (!table) { setTableLoading(false); setTableOrders([]); setCart({}); setCoupon(null); return; }
+    setTableLoading(true); setTableOrders([]); setCart({});
+    try {
+      const orders = await getOpenPosOrdersForTable(table.id);
+      if (request !== tableLoadGeneration.current) return;
+      const merged = {};
+      for (const order of orders) for (const item of (order.order_items || []).filter(row => !row.parent_item_id)) {
+        const variantRows = item.order_item_variants || [];
+        const extraRows = item.order_item_ingredients || [];
+        const variants = variantRows.map(v => ({ groupId: v.variant_group_id, optionId: v.variant_option_id, groupName: v.variant_group_name, optionName: v.variant_option_name, price: Number(v.price_modifier) || 0 }));
+        const extras = extraRows.map(e => ({ id: e.ingredient_id, name: e.ingredient_name, price: Number(e.price) || 0 }));
+        const basePrice = Math.max(0, Number(item.unit_price || 0) - variants.reduce((sum, v) => sum + v.price, 0) - extras.reduce((sum, e) => sum + e.price, 0));
+        const product = { id: item.product_id, name: item.product_name, image: item.products?.product_images?.[0]?.url || null, price: basePrice };
+        const line = makeCartLine(product, Number(item.quantity) || 1, variants.length || extras.length ? { variants, extras } : null);
+        const prev = merged[line.key];
+        merged[line.key] = prev
+          ? { ...prev, qty: prev.qty + line.qty, savedQty: prev.savedQty + line.qty }
+          : { ...line, savedQty: line.qty, orderId: order.id };
+      }
+      setTableOrders(orders);
+      setCart(merged);
+      setCoupon(null);
+      setCustomer({ name: '', phone: '' });
+    } catch (err) { if (request === tableLoadGeneration.current) setError(err.message || 'No se pudo abrir la cuenta de esta mesa.'); }
+    finally { if (request === tableLoadGeneration.current) setTableLoading(false); }
+  };
+
+  useEffect(() => {
+    if (draft.loading || !draftTable?.id || restoredDraftTable.current === draftTable.id) return;
+    restoredDraftTable.current = draftTable.id;
+    let current = true;
+    getMyStore().then(({ branchIds }) => getPosTables(branchIds?.[0])).then(tables => {
+      if (!current) return;
+      const table = tables.find(item => item.id === draftTable.id);
+      if (table) loadTable(table);
+      else { restoredDraftTable.current = null; setDraftTable(null); }
+    }).catch(() => { if (current) setError('No se pudo recuperar la mesa seleccionada.'); });
+    return () => { current = false; };
+  }, [draft.loading, draftTable?.id]);
+
+  const selectTable = table => {
+    if ((selectedTable?.id || null) === (table?.id || null)) {
+      if (table && unsavedLines.length === 0) loadTable(table);
+      return;
+    }
+    const dirty = selectedTable ? unsavedLines.length > 0 : lines.length > 0;
+    if (!dirty) { loadTable(table); return; }
+    Alert.alert('Venta en curso', 'Hay productos sin guardar. Puedes mantener esta venta o descartar esos productos al cambiar de mesa.', [
+      { text: 'Seguir aquí', style: 'cancel' },
+      { text: 'Cambiar y descartar', style: 'destructive', onPress: () => loadTable(table) },
+    ]);
+  };
+
+  const saveTableItems = async () => {
+    if (!selectedTable || !unsavedLines.length || actionLock.current) return;
+    actionLock.current = true;
+    setConfirming(true); setError('');
+    try {
+      const latest = await getOpenPosOrdersForTable(selectedTable.id);
+      let primaryId;
+      if (latest.length) {
+        primaryId = latest[0].id;
+        await appendPosItemsToOrder(latest[0].id, unsavedLines, taxRate);
+      } else {
+        const saved = await createPosOrder({ items: unsavedLines, paymentMethod: 'cash', taxRate, customer: {}, tableId: selectedTable.id, keepOpen: true });
+        primaryId = saved.id;
+      }
+      const addedTotal = unsavedLines.reduce((sum, line) => sum + line.price * line.qty, 0);
+      setCart(current => Object.fromEntries(Object.entries(current).map(([key, line]) => [key, { ...line, savedQty: line.qty, orderId: line.orderId || primaryId }])));
+      setTableOrders(current => current.length
+        ? current.map((order, index) => index === 0 ? { ...order, total: Number(order.total || 0) + addedTotal } : order)
+        : [{ id: primaryId, total: addedTotal, status: 'pending', order_items: [] }]);
+      try { setTableOrders(await getOpenPosOrdersForTable(selectedTable.id)); }
+      catch { setError('Los productos se guardaron; el total se actualizará al volver a abrir la mesa.'); }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch (err) { setError(err.message || 'No se pudo guardar el pedido de la mesa.'); }
+    finally { setConfirming(false); actionLock.current = false; }
+  };
 
   // Sin líneas no hay cupón que aplicar.
   React.useEffect(() => {
@@ -311,17 +418,39 @@ export default function SellScreen({ active, onBack }) {
   ), [qtyByProduct, addOrOpen, openProductDetail]);
 
   const charge = async () => {
-    if (lines.length === 0 || confirming) return;
+    if (lines.length === 0 || actionLock.current) return;
+    actionLock.current = true;
     setConfirming(true);
     setError('');
     try {
-      const order = await createPosOrder({
-        items: lines,
-        paymentMethod: method,
-        taxRate,
-        coupon,
-        customer,
-      });
+      let order;
+      if (selectedTable) {
+        let openOrders = await getOpenPosOrdersForTable(selectedTable.id);
+        if (unsavedLines.length) {
+          let primaryId;
+          if (openOrders.length) await appendPosItemsToOrder(openOrders[0].id, unsavedLines, taxRate);
+          else {
+            const created = await createPosOrder({ items: unsavedLines, paymentMethod: method, taxRate, customer, tableId: selectedTable.id, keepOpen: true });
+            primaryId = created.id;
+          }
+          primaryId = primaryId || openOrders[0]?.id;
+          const addedTotal = unsavedLines.reduce((sum, line) => sum + line.price * line.qty, 0);
+          setCart(current => Object.fromEntries(Object.entries(current).map(([key, line]) => [key, { ...line, savedQty: line.qty, orderId: line.orderId || primaryId }])));
+          setTableOrders(current => current.length
+            ? current.map((item, index) => index === 0 ? { ...item, total: Number(item.total || 0) + addedTotal } : item)
+            : [{ id: primaryId, total: addedTotal, status: 'pending', order_items: [] }]);
+          openOrders = await getOpenPosOrdersForTable(selectedTable.id);
+        }
+        if (!openOrders.length) throw new Error('La cuenta de esta mesa ya no tiene pedidos abiertos.');
+        const tableTotal = openOrders.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
+        await payOpenPosTableOrders(openOrders, method);
+        order = { id: openOrders[0].id, order_number: openOrders[0].order_number, total: tableTotal };
+        setTableOrders([]);
+        setSelectedTable(null);
+        setDraftTable(null);
+      } else {
+        order = await createPosOrder({ items: lines, paymentMethod: method, taxRate, coupon, customer });
+      }
       setSuccess(order);
       setPaidMethod(method);
       // Keep the successful charge visible even if local storage fails.
@@ -333,6 +462,7 @@ export default function SellScreen({ active, onBack }) {
       setError(err.message || 'Error al cobrar.');
     } finally {
       setConfirming(false);
+      actionLock.current = false;
     }
   };
 
@@ -402,6 +532,7 @@ export default function SellScreen({ active, onBack }) {
       <CheckoutScreen
         lines={lines}
         taxRate={taxRate}
+        totalOverride={selectedTable ? tableOrders.reduce((sum, order) => sum + (Number(order.total) || 0), 0) + unsavedLines.reduce((sum, line) => sum + line.price * line.qty, 0) : undefined}
         method={method}
         onMethod={setMethod}
         onConfirm={charge}
@@ -410,6 +541,9 @@ export default function SellScreen({ active, onBack }) {
         discount={discount}
         couponCode={coupon?.code}
         couponMinTotal={coupon?.min_total || 0}
+        hideCoupon={!!selectedTable}
+        hideCustomer={!!selectedTable}
+        totalOverride={selectedTable ? tableOrders.reduce((sum, order) => sum + (Number(order.total) || 0), 0) + unsavedLines.reduce((sum, line) => sum + line.price * line.qty, 0) : undefined}
         customer={customer}
         onCustomerChange={(field, value) => setCustomer(current => ({ ...current, [field]: value }))}
         onApplyCoupon={applyCoupon}
@@ -440,6 +574,11 @@ export default function SellScreen({ active, onBack }) {
               {searchOpen ? <X size={20} color="#737373" /> : <Search size={20} color="#737373" />}
             </Pressable>
           } />
+      <Pressable style={styles.tableBar} onPress={() => setTablePickerOpen(true)} accessibilityRole="button" accessibilityLabel={selectedTable ? `Cambiar mesa ${selectedTable.name}` : 'Asignar mesa'}>
+        <View style={styles.tableIcon}><Monitor size={17} color="#111" /></View>
+        <View style={styles.tableBarText}><Text style={styles.tableBarTitle}>{selectedTable?.name || 'Venta directa'}</Text><Text style={styles.tableBarSubtitle}>{tableLoading ? 'Cargando cuenta…' : selectedTable ? `${fmtMoney(tableOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0) + unsavedLines.reduce((sum, l) => sum + l.qty * l.price, 0))} · ${tableOrders.length ? 'Cuenta abierta' : 'Mesa disponible'}` : 'Seleccionar mesa'}</Text></View>
+        <ArrowLeftRight size={17} color="#737373" />
+      </Pressable>
       {searchOpen && <TextInput
         style={styles.search}
         value={search}
@@ -570,7 +709,14 @@ export default function SellScreen({ active, onBack }) {
         lines={lines}
         taxRate={taxRate}
         onChangeQty={changeQty}
-        onClearCart={() => draft.clear()}
+        onClearCart={selectedTable ? undefined : () => draft.clear()}
+        tableName={selectedTable?.name || 'Venta directa'}
+        tableTotal={selectedTable ? tableOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0) + unsavedLines.reduce((sum, l) => sum + l.qty * l.price, 0) : total}
+        tableSaveTotal={unsavedLines.reduce((sum, l) => sum + l.qty * l.price, 0)}
+        onChangeTable={() => { setCartOpen(false); setTablePickerOpen(true); }}
+        onSaveTableOrder={selectedTable && unsavedLines.length ? saveTableItems : undefined}
+        tableSaveBusy={confirming}
+        hideCoupon={!!selectedTable}
         coupon={coupon}
         discount={discount}
         onApplyCoupon={applyCoupon}
@@ -581,13 +727,17 @@ export default function SellScreen({ active, onBack }) {
           setCheckoutOpen(true);
         }}
       />
+      <TablePickerSheet visible={tablePickerOpen} selectedTableId={selectedTable?.id || null} onSelect={selectTable} onClose={() => setTablePickerOpen(false)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   searchButton: { borderRadius: BUTTON_RADIUS,  width: 44, height: 44,  backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  catalogToolbar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, backgroundColor: SCREEN_BACKGROUND, paddingBottom: 16 },
+  catalogToolbar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, backgroundColor: SCREEN_BACKGROUND, paddingBottom: 12 },
+  tableBar: { marginHorizontal: 16, minHeight: 52, borderRadius: 16, backgroundColor: '#FFF', borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5E5EA', paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 11 },
+  tableIcon: { width: 32, height: 32, borderRadius: 11, backgroundColor: '#F2F2F7', alignItems: 'center', justifyContent: 'center' },
+  tableBarText: { flex: 1 }, tableBarTitle: { fontSize: 15, fontWeight: '700', color: '#111' }, tableBarSubtitle: { fontSize: 12, color: '#8E8E93', marginTop: 1 },
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND, overflow: 'hidden' },
   center: {
     flex: 1,

@@ -79,11 +79,12 @@ export default function LoginScreen() {
         return;
       }
     } catch (err) {
-      setError(
-        err.message === 'Invalid login credentials'
-          ? 'Correo o contraseña incorrectos.'
-          : err.message || 'No se pudo iniciar sesión.'
-      );
+      const message = String(err?.message || '');
+      setError(message === 'Invalid login credentials'
+        ? 'Correo o contraseña incorrectos.'
+        : /fetch failed|hostname could not be found|getaddrinfo|network request failed/i.test(message)
+          ? 'No se pudo conectar con FoodHub. Revisa la conexión a internet e inténtalo nuevamente.'
+          : message || 'No se pudo iniciar sesión.');
     } finally {
       setLoading(false);
     }

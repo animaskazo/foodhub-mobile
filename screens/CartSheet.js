@@ -12,7 +12,7 @@ import {
   Modal,
   Alert,
 } from 'react-native';
-import { X, Ticket, ChevronRight, Trash2 } from 'lucide-react-native';
+import { X, Ticket, ChevronRight, Trash2, Monitor } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { fmtMoney } from '../lib/store';
 import { orderTotalSummary } from '../lib/orderTotal';
@@ -50,6 +50,13 @@ export default function CartSheet({
   onEdit,
   canEdit,
   editor,
+  tableName,
+  tableTotal,
+  tableSaveTotal,
+  onChangeTable,
+  onSaveTableOrder,
+  tableSaveBusy = false,
+  hideCoupon = false,
 }) {
   const [totalPanelHeight, setTotalPanelHeight] = useState(220);
   const linesTotal = lines.reduce((acc, l) => acc + l.price * l.qty, 0);
@@ -75,6 +82,13 @@ export default function CartSheet({
     >
       <View style={styles.container}>
         <ScreenHeader title={title ?? 'Pedido'} onClose={closeDetail} trailing={!readOnly && onClearCart && <TouchableOpacity onPress={clearCart} disabled={!lines.length} accessibilityRole="button" accessibilityLabel="Limpiar carrito" style={{ width: 44, height: 56, alignItems: 'center', justifyContent: 'center', opacity: lines.length ? 1 : 0.35 }}><Trash2 size={21} color="#111" /></TouchableOpacity>} />
+
+        {tableName ? <View style={styles.tableContext}>
+          <TouchableOpacity onPress={onChangeTable} activeOpacity={0.7} style={styles.tableContextPill} accessibilityRole="button" accessibilityLabel={`Cambiar mesa, ahora ${tableName}`}>
+            <Monitor size={16} color="#FFF" /><Text style={styles.tableContextName}>{tableName}</Text><ChevronRight size={15} color="#FFF" />
+          </TouchableOpacity>
+          <Text style={styles.tableContextTotal}>{fmtMoney(tableTotal || 0)}</Text>
+        </View> : null}
 
 
         {readOnly && order ? (
@@ -181,7 +195,7 @@ export default function CartSheet({
 
         {!readOnly && lines.length > 0 && (
           <View style={styles.checkout}>
-            {coupon ? (
+            {hideCoupon ? null : coupon ? (
               <View style={styles.couponSlim}>
                 <Ticket size={15} color="#000" />
                 <Text style={styles.couponCode}>{coupon.code}</Text>
@@ -216,6 +230,14 @@ export default function CartSheet({
                 <ChevronRight size={15} color="#C7C7CC" />
               </TouchableOpacity>
             )}
+            {onSaveTableOrder ? <TouchableOpacity
+              style={[styles.saveTable, tableSaveBusy && styles.disabled]}
+              onPress={onSaveTableOrder}
+              activeOpacity={0.7}
+              disabled={tableSaveBusy}
+              accessibilityRole="button"
+              accessibilityLabel="Enviar productos añadidos a cocina"
+            ><Text style={styles.saveTableText}>{tableSaveBusy ? 'Guardando…' : `Enviar a cocina · ${fmtMoney(tableSaveTotal || 0)}`}</Text></TouchableOpacity> : null}
             <TouchableOpacity
               style={styles.pay}
               onPress={onCheckout}
@@ -250,6 +272,13 @@ export default function CartSheet({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F7F7F7', paddingTop: 0 },
+  tableContext: { minHeight: 58, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F7F7F7' },
+  tableContextPill: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 15, borderRadius: 999, backgroundColor: '#111' },
+  tableContextName: { color: '#FFF', fontSize: 15, fontWeight: '700' },
+  tableContextTotal: { color: '#111', fontSize: 18, fontWeight: '700' },
+  saveTable: { borderRadius: BUTTON_RADIUS, height: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 8, backgroundColor: '#FFF', borderWidth: 1, borderColor: '#D8D8DD' },
+  saveTableText: { color: '#111', fontSize: 15, fontWeight: '700' },
+  disabled: { opacity: 0.55 },
   grabber: {
     width: 36,
     height: 5,

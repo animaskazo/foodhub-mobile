@@ -42,6 +42,9 @@ export default function CheckoutScreen({
   onApplyCoupon,
   onRemoveCoupon,
   couponMinTotal = 0,
+  hideCoupon = false,
+  hideCustomer = false,
+  totalOverride,
   error = '',
   customer = { name: '', phone: '' },
   onCustomerChange,
@@ -52,7 +55,7 @@ export default function CheckoutScreen({
   const busy = confirming;
   const paymentDisabled = busy || (!!couponCode && discount <= 0);
   const linesTotal = lines.reduce((acc, l) => acc + l.price * l.qty, 0);
-  const total = Math.max(0, linesTotal - Math.round(Number(discount) || 0));
+  const total = totalOverride ?? Math.max(0, linesTotal - Math.round(Number(discount) || 0));
   const count = lines.reduce((acc, l) => acc + l.qty, 0);
   // Sin barra de navegación en esta sección: solo el área segura.
   const insets = useSafeAreaInsets();
@@ -76,14 +79,14 @@ export default function CheckoutScreen({
       keyboardVerticalOffset={insets.top}
       style={styles.container}
     >
-      <ScreenHeader title="Cobrar" onBack={onBack} backDisabled={busy} style={{ marginHorizontal: -20 }} action={
+      <ScreenHeader title="Cobrar" onBack={onBack} backDisabled={busy} style={{ marginHorizontal: -20 }} action={!hideCoupon && (
 <TouchableOpacity style={[styles.back, couponCode && styles.couponSelected]} disabled={busy}
           onPress={() => { Keyboard.dismiss(); setCouponOpen(true); }}
           accessibilityRole="button" accessibilityLabel={couponOpen ? 'Cerrar ingreso de cupón' : couponCode ? `Gestionar cupón ${couponCode}` : 'Agregar cupón'}
           accessibilityState={{ expanded: couponOpen, disabled: busy }}>
           {couponOpen ? <X size={20} color={couponCode ? '#fff' : '#111'} /> : <Ticket size={20} color={couponCode ? '#fff' : '#111'} />}
         </TouchableOpacity>
-      } />
+      )} />
 
 
       <ScrollView ref={scrollRef} style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -96,7 +99,7 @@ export default function CheckoutScreen({
         </Text>
       </View>
 
-      {couponCode ? <View style={styles.couponCard} accessibilityLiveRegion="polite">
+      {!hideCoupon && couponCode ? <View style={styles.couponCard} accessibilityLiveRegion="polite">
         <View style={styles.appliedCoupon}>
           <Ticket size={18} color="#111" />
           <View style={styles.couponIdentity}>
@@ -139,7 +142,7 @@ export default function CheckoutScreen({
           );
         })}
       </View>
-      <View style={styles.customerSection}>
+      {!hideCustomer && <View style={styles.customerSection}>
         <View style={styles.customerHeading}><Text style={styles.section}>Datos del cliente</Text><Text style={styles.optional}>Opcional</Text></View>
         <TextInput style={styles.customerInput} value={customer.name} onChangeText={name => onCustomerChange?.('name', name)}
           placeholder="Nombre" placeholderTextColor="#8E8E93" accessibilityLabel="Nombre del cliente, opcional"
@@ -151,7 +154,7 @@ export default function CheckoutScreen({
           editable={!busy} maxLength={30} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber"
           returnKeyType="done" onSubmitEditing={Keyboard.dismiss}
           onFocus={() => scrollRef.current?.scrollToEnd({ animated: true })} />
-      </View>
+      </View>}
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
@@ -182,7 +185,7 @@ export default function CheckoutScreen({
         <Text style={styles.cancelText}>Cancelar</Text>
       </TouchableOpacity>
       </View>
-      {couponOpen && <CouponSheet initialCode={couponCode || ''} onClose={() => setCouponOpen(false)} onApply={onApplyCoupon} />}
+      {!hideCoupon && couponOpen && <CouponSheet initialCode={couponCode || ''} onClose={() => setCouponOpen(false)} onApply={onApplyCoupon} />}
 
     </KeyboardAvoidingView>
   );
