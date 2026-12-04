@@ -12,6 +12,7 @@ import {
   ScrollView,
   Keyboard,
   TextInput,
+  useWindowDimensions,
 } from 'react-native';
 import { ACCENT_BLUE } from '../lib/colors';
 import { ShoppingBag, Store, Truck, Banknote, CreditCard, Landmark, Check, Ticket, X } from 'lucide-react-native';
@@ -127,6 +128,8 @@ export default function CheckoutScreen({
 }) {
   const [couponOpen, setCouponOpen] = useState(false);
   const insets = useSafeAreaInsets();
+  // En pantallas angostas (iPhone SE) el botón usa una etiqueta corta.
+  const compact = useWindowDimensions().width < 380;
   const busy = confirming;
   const linesTotal = lines.reduce((acc, l) => acc + l.price * l.qty, 0);
   const total = totalOverride ?? Math.max(0, linesTotal - Math.round(Number(discount) || 0));
@@ -234,7 +237,7 @@ export default function CheckoutScreen({
         {confirming ? (
           <ActivityIndicator color="#fff" />
         ) : (
-          <Text style={styles.payText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Confirmar pago · {fmtMoney(charged)}</Text>
+          <Text style={styles.payText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{compact ? 'Pagar' : 'Confirmar pago'} · {fmtMoney(charged)}</Text>
         )}
       </TouchableOpacity>
       </View>
