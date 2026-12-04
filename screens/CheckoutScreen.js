@@ -26,8 +26,8 @@ const DISPATCH = [
   { id: 'delivery', label: 'Delivery', Icon: Truck },
 ];
 
-function ChoiceGroup({ title, options, selected, onSelect, busy }) {
-  return <View style={{ marginBottom: 20 }}>
+function ChoiceGroup({ title, options, selected, onSelect, busy, last = false }) {
+  return <View style={{ marginBottom: last ? 0 : 20 }}>
       <Text style={styles.section}>{title}</Text>
       <View style={styles.methods}>
         {options.map(({ id, label, Icon }) => {
@@ -192,6 +192,9 @@ export default function CheckoutScreen({
         </Text>
       </View>
 
+      {/* Opciones abajo, cerca de Confirmar: el pulgar las alcanza y el monto
+          queda solo, centrado en el espacio libre de arriba. */}
+      <View style={styles.options}>
       {!hideCoupon && couponCode ? <View style={styles.couponCard} accessibilityLiveRegion="polite">
         <View style={styles.appliedCoupon}>
           <Ticket size={18} color="#111" />
@@ -208,7 +211,8 @@ export default function CheckoutScreen({
       {!hideDispatch && <ChoiceGroup title="Tipo de despacho" options={DISPATCH} selected={dispatch} onSelect={handleDispatch} busy={busy} />}
       {tipEnabled && <TipGroup mode={tipMode} onMode={handleTipMode} suggested={suggested} custom={customTip}
         onCustom={setCustomTip} busy={busy} inputRef={tipInput} error={tipError} />}
-      <ChoiceGroup title="Medio de pago" options={METHODS} selected={method} onSelect={handleMethod} busy={busy} />
+      <ChoiceGroup title="Medio de pago" options={METHODS} selected={method} onSelect={handleMethod} busy={busy} last />
+      </View>
       </ScrollView>
 
       <View style={styles.footer}>
@@ -230,7 +234,7 @@ export default function CheckoutScreen({
         {confirming ? (
           <ActivityIndicator color="#fff" />
         ) : (
-          <Text style={styles.payText}>Confirmar pago · {fmtMoney(charged)}</Text>
+          <Text style={styles.payText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Confirmar pago · {fmtMoney(charged)}</Text>
         )}
       </TouchableOpacity>
       </View>
@@ -258,7 +262,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   body: { flex: 1, minHeight: 0 },
-  bodyContent: { paddingBottom: 8 },
+  // El monto ocupa el espacio libre y se centra; las opciones quedan al fondo.
+  bodyContent: { flexGrow: 1, paddingBottom: 4 },
+  options: { paddingTop: 8 },
   customerDock: { flexShrink: 0, paddingTop: 8, backgroundColor: SCREEN_BACKGROUND },
   customerCard: { backgroundColor: '#fff', borderRadius: 24, padding: 16 },
   footer: { paddingTop: 16 },
@@ -307,6 +313,7 @@ const styles = StyleSheet.create({
   // y se centra en el espacio libre (§15: display grande, tracking
   // negativo y leading apretado).
   hero: {
+    flex: 1,
     minHeight: 184,
     alignItems: 'center',
     justifyContent: 'center',
