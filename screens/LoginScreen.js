@@ -97,11 +97,13 @@ export default function LoginScreen({ rememberedAccount = null, onForgetAccount 
         return;
       }
     } catch (err) {
-      setError(
-        err.message === 'Invalid login credentials'
+      const message = String(err?.message || '');
+      const connectionError = /fetch failed|failed to fetch|hostname could not be found|network request failed/i.test(message);
+      setError(connectionError
+        ? 'No se pudo conectar con FoodHub. Revisa la conexión del iPhone e inténtalo de nuevo.'
+        : message === 'Invalid login credentials'
           ? 'Correo o contraseña incorrectos.'
-          : err.message || 'No se pudo iniciar sesión.'
-      );
+          : message || 'No se pudo iniciar sesión.');
     } finally {
       setLoading(false);
     }
