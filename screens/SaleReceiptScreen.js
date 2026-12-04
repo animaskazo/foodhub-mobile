@@ -3,7 +3,7 @@ import { Keyboard, InputAccessoryView, Platform, Pressable, ScrollView, StyleShe
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CircleCheck } from 'lucide-react-native';
 import { supabase } from '../lib/supabase';
-import { fmtMoney, invalidateOrdersCache } from '../lib/store';
+import { fmtMoney, invalidateOrdersCache, peekMyStore, asksCustomerEmail } from '../lib/store';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 
@@ -14,6 +14,9 @@ const fields = [
 ];
 
 export default function SaleReceiptScreen({ order, method, onDone }) {
+  // Sin correos al cliente activos, no se le pide el e-mail.
+  const [visibleFields] = useState(() => asksCustomerEmail(peekMyStore()?.org) ? fields : fields.filter(([key]) => key !== 'email'));
+  const lastField = visibleFields.length - 1;
   const [values, setValues] = useState({ name: '', phone: '', email: '' });
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -76,15 +79,15 @@ export default function SaleReceiptScreen({ order, method, onDone }) {
       <View style={s.confirmation}><CircleCheck size={44} color="#389E16" /><Text accessibilityRole="header" style={s.confirmTitle}>Venta confirmada</Text><Text style={s.total}>{fmtMoney(order.total)}</Text><Text style={s.meta}>Pedido {order.order_number || order.id.slice(0, 6)} pagado con {method}</Text></View>
       <View style={s.card}>
         <Text style={s.formTitle}>Ingresa los datos del cliente</Text>
-        {fields.map(([key, label, keyboardType, autoComplete], index) => <View key={key} style={s.field}><TextInput
+        {visibleFields.map(([key, label, keyboardType, autoComplete], index) => <View key={key} style={s.field}><TextInput
           ref={input => { inputs.current[index] = input; }} placeholder={label} accessibilityLabel={label}
           inputAccessoryViewID={Platform.OS === 'ios' ? 'receipt-keyboard' : undefined}
           style={s.input} value={values[key]} editable={!busy} keyboardType={keyboardType} autoComplete={autoComplete}
           autoCapitalize={key === 'name' ? 'words' : 'none'} autoCorrect={false} maxLength={key === 'phone' ? 30 : 254}
           onChangeText={value => setValues(current => ({ ...current, [key]: value }))}
           onBlur={() => { if (key === 'email') setEmailTouched(true); }}
-          returnKeyType={index === 2 ? 'done' : 'next'}
-          onSubmitEditing={() => index === 2 ? Keyboard.dismiss() : inputs.current[index + 1]?.focus()} /><Text style={s.optional}>Opcional</Text></View>)}
+          returnKeyType={index === lastField ? 'done' : 'next'}
+          onSubmitEditing={() => index === lastField ? Keyboard.dismiss() : inputs.current[index + 1]?.focus()} /><Text style={s.optional}>Opcional</Text></View>)}
         {emailTouched && invalid && <Text style={s.validation}>Revisa el formato del correo electrónico.</Text>}
       </View>
     </ScrollView>
