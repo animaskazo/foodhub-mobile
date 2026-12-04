@@ -1,3 +1,5 @@
+import OrderFilterSheet from '../components/OrderFilterSheet';
+import { ORDER_FILTERS, orderMatchesFilter } from '../lib/orderFilters';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import ScreenHeader from '../components/ScreenHeader';
@@ -18,9 +20,9 @@ import {
   Keyboard,
   ActivityIndicator,
 } from 'react-native';
-import { ReceiptText, Search, X } from 'lucide-react-native';
+import { ReceiptText, Search, X, Funnel } from 'lucide-react-native';
 import CartSheet from './CartSheet';
-import OrderRow from '../components/OrderRow';
+import DashboardOrderCard from '../components/DashboardOrderCard';
 import OrderStatusSheet from '../components/OrderStatusSheet';
 import { SalesSkeleton } from '../components/Skeleton';
 import { TAB_BAR_CLEARANCE } from '../components/TabBar';
@@ -66,6 +68,9 @@ export default function SalesScreen({ active }) {
     const s = peekMyStore();
     return !(s && peekRecentOrders(s.branchIds, 150));
   });
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterLabel = ORDER_FILTERS.find(filter => filter.id === typeFilter)?.label || 'Todos';
   const [mode, setMode] = useState('received');
   const { width } = useWindowDimensions();
   const pager = React.useRef(null);
@@ -155,7 +160,7 @@ export default function SalesScreen({ active }) {
   };
 
   const q = query.trim().toLowerCase();
-  const filteredFor = tab => orders.filter(order => orderMatchesTab(order, tab) && (!q ||
+  const filteredFor = tab => orders.filter(order => orderMatchesTab(order, tab) && orderMatchesFilter(order, typeFilter) && (!q ||
     String(order.order_number || '').toLowerCase().includes(q) || (order.customer_name || '').toLowerCase().includes(q)));
   const renderOrders = mode => {
     const filtered = filteredFor(mode);
@@ -179,10 +184,10 @@ export default function SalesScreen({ active }) {
               <ReceiptText size={32} color="#8E8E93" />
             </View>
             <Text style={styles.emptyTitle}>
-              {q ? 'Sin resultados' : mode === 'received' ? 'Sin pedidos recibidos' : mode === 'preparing' ? 'Sin pedidos en preparación' : mode === 'ready' ? 'Sin pedidos listos' : 'Sin pedidos finalizados'}
+              {q || typeFilter !== 'all' ? 'Sin resultados' : mode === 'received' ? 'Sin pedidos recibidos' : mode === 'preparing' ? 'Sin pedidos en preparación' : mode === 'ready' ? 'Sin pedidos listos' : 'Sin pedidos finalizados'}
             </Text>
             <Text style={styles.emptySub}>
-              {q
+              {typeFilter !== 'all' ? `No hay pedidos de tipo ${filterLabel.toLowerCase()}${q ? ' que coincidan con tu búsqueda' : ' en este estado'}.` : q
                 ? `No hay coincidencias para “${query.trim()}”.`
                 : mode === 'received' ? 'Aquí aparecerán los pedidos nuevos y programados.' : mode === 'preparing' ? 'Los pedidos aparecerán aquí al iniciar su preparación.' : mode === 'ready' ? 'Aquí aparecerán los pedidos ya entregados.' : 'Los pedidos entregados, anulados y reembolsados aparecerán aquí.'}
             </Text>
@@ -201,15 +206,13 @@ export default function SalesScreen({ active }) {
             </Text>
           </View>
         )}
-        renderItem={({ item: o, index, section }) => (
-          <OrderRow
+        renderItem={({ item: o }) => (
+          <DashboardOrderCard
             order={o}
             prepMinutes={prepMinutes}
             onOrderUpdated={handleOrderUpdated}
             onEditStatus={() => { Keyboard.dismiss(); setStatusOrder(o); }}
             onPress={() => setSelected(o)}
-            first={index === 0}
-            last={index === section.data.length - 1}
           />
         )}
       />);
@@ -221,7 +224,13 @@ export default function SalesScreen({ active }) {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title="Pedidos" action={
+      <ScreenHeader title="Pedidos" leading={
+        <Pressable style={styles.searchButton} accessibilityRole="button"
+          accessibilityLabel={`Filtrar pedidos: ${filterLabel}`} accessibilityState={{ expanded: filterOpen }}
+          onPress={() => { Keyboard.dismiss(); setFilterOpen(true); }}>
+          <Funnel size={20} color="#737373" />
+        </Pressable>
+      } action={
         <Pressable style={styles.searchButton} accessibilityRole="button"
           accessibilityLabel={searchOpen ? 'Cerrar búsqueda' : 'Buscar pedidos'}
           accessibilityState={{ expanded: searchOpen }}
@@ -234,10 +243,10 @@ export default function SalesScreen({ active }) {
       } />
       <View style={styles.modesScroll} onLayout={event => setMenuWidth(event.nativeEvent.layout.width)} {...selectorDrag.panHandlers}>
         <View style={styles.modes} accessibilityRole="tablist">
-          <Animated.View pointerEvents="none" style={[styles.modeIndicator, { width: (menuWidth - 8) / 3,
-            transform: [{ translateX: scrollX.interpolate({ inputRange: [0, width * 2], outputRange: [0, (menuWidth - 8) / 3 * 2], extrapolate: 'clamp' }) }] }]} />
+          <Animated.View pointerEvents="none" style={[styles.modeIndicator, { width: (menuWidth - 32) / 3,
+            transform: [{ translateX: scrollX.interpolate({ inputRange: [0, width * 2], outputRange: [0, ((menuWidth - 32) / 3 + 12) * 2], extrapolate: 'clamp' }) }] }]} />
           {ORDER_TABS.map(({ id, label }, index) => <Pressable key={id} onPress={() => goToTab(index)}
-            accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: mode === id }}
+            hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: mode === id }}
             style={({ pressed }) => [styles.mode, pressed && { opacity: 0.65 }]}>
             <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.modeText, mode === id && styles.modeTextSelected]}>{label}</Text>
           </Pressable>)}
@@ -263,7 +272,7 @@ export default function SalesScreen({ active }) {
 
       <Animated.FlatList style={{ flex: 1 }} ref={pager} horizontal pagingEnabled bounces={false} directionalLockEnabled
         data={ORDER_TABS} keyExtractor={tab => tab.id} showsHorizontalScrollIndicator={false}
-        initialNumToRender={3} windowSize={3} extraData={{ orders, query, refreshing, loadingMore, hasMore }}
+        initialNumToRender={3} windowSize={3} extraData={{ orders, query, typeFilter, refreshing, loadingMore, hasMore }}
         getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: Platform.OS !== 'web', listener: event => { pagerOffset.current = event.nativeEvent.contentOffset.x; } })}
         scrollEventThrottle={16} onMomentumScrollEnd={event => {
@@ -271,6 +280,8 @@ export default function SalesScreen({ active }) {
           selectedIndex.current = index; setMode(ORDER_TABS[index].id);
         }}
         renderItem={({ item }) => <View style={{ width, height: '100%' }} accessibilityElementsHidden={mode !== item.id}>{renderOrders(item.id)}</View>} />
+
+      {filterOpen && <OrderFilterSheet value={typeFilter} onChange={setTypeFilter} onClose={() => setFilterOpen(false)} />}
 
       {statusOrder && <OrderStatusSheet key={`${statusOrder.id}:${statusOrder.status}`} order={statusOrder}
         onClose={() => setStatusOrder(null)} onSaved={handleOrderUpdated} />}
@@ -314,11 +325,11 @@ export default function SalesScreen({ active }) {
 }
 
 const styles = StyleSheet.create({
-  modesScroll: { height: 52, marginHorizontal: 16, marginBottom: 12, flexGrow: 0, flexShrink: 0, borderRadius: 16, backgroundColor: '#E5E5EA' },
-  modes: { flex: 1, flexDirection: 'row', padding: 4 },
-  modeIndicator: { position: 'absolute', left: 4, top: 4, bottom: 4, backgroundColor: '#fff', borderRadius: BUTTON_RADIUS },
-  mode: { borderRadius: BUTTON_RADIUS, flex: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, },
-  modeSelected: { backgroundColor: '#fff' }, modeText: { fontSize: 13, fontWeight: '600', color: '#6E6E73' }, modeTextSelected: { color: '#111' },
+  modesScroll: { height: 40, marginHorizontal: 16, marginTop: 16, marginBottom: 12, flexGrow: 0, flexShrink: 0, borderRadius: 20, backgroundColor: '#E3E3DF', overflow: 'hidden' },
+  modes: { flex: 1, flexDirection: 'row', padding: 4, gap: 12 },
+  modeIndicator: { position: 'absolute', left: 4, top: 4, bottom: 4, backgroundColor: '#fff', borderRadius: 16, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
+  mode: { borderRadius: 16, flex: 1, minWidth: 0, minHeight: 32, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  modeText: { fontSize: 12, lineHeight: 15, fontWeight: '600', color: '#000' }, modeTextSelected: { color: '#000' },
   more: { borderRadius: BUTTON_RADIUS,  minHeight: 48, alignItems: 'center', justifyContent: 'center', marginVertical: 12,  backgroundColor: '#fff' },
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
@@ -374,6 +385,5 @@ const styles = StyleSheet.create({
   },
   sectionTotal: { fontSize: 13, fontWeight: '800', color: '#000' },
   sectionSummary: { fontSize: 13, lineHeight: 20, color: '#6E6E73' },
-  // Filas en components/OrderRow: una sola superficie por sección
-  // en vez de una tarjeta por pedido (menos ruido).
+  // Tarjetas compartidas con el dashboard, agrupadas por sección.
 });

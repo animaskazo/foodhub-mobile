@@ -1,3 +1,4 @@
+import { ACCENT_BLUE } from '../lib/colors';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import ScreenHeader from '../components/ScreenHeader';
@@ -44,6 +45,7 @@ import { makeCartLine } from '../lib/cart';
 import TablePickerSheet from '../components/TablePickerSheet';
 import CartSheet from './CartSheet';
 import ProductSheet from './ProductSheet';
+import { router } from 'expo-router';
 import CheckoutScreen from './CheckoutScreen';
 import usePosDraft from '../hooks/usePosDraft';
 import { SellSkeleton } from '../components/Skeleton';
@@ -119,16 +121,15 @@ export default function SellScreen({ active, onBack }) {
     catalogOffsets.current[key] = Math.max(0, event.nativeEvent.contentOffset.y);
   };
   const draft = usePosDraft();
-  const { cart, setCart, coupon, setCoupon, customer, setCustomer, method, setMethod, table: draftTable, setTable: setDraftTable } = draft;
+  const { cart, setCart, coupon, setCoupon, method, setMethod, table: draftTable, setTable: setDraftTable } = draft;
   const [cartOpen, setCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [editingLine, setEditingLine] = useState(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [paidMethod, setPaidMethod] = useState(null);
+  const [dispatch, setDispatch] = useState(null);
   const [taxRate, setTaxRate] = useState(0.19);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState(null);
   const [selectedTable, setSelectedTable] = useState(null);
   const [tableOrders, setTableOrders] = useState([]);
   const [tableLoading, setTableLoading] = useState(false);
@@ -418,7 +419,8 @@ export default function SellScreen({ active, onBack }) {
   ), [qtyByProduct, addOrOpen, openProductDetail]);
 
   const charge = async () => {
-    if (lines.length === 0 || actionLock.current) return;
+    // La cuenta de mesa siempre es consumo en local; la venta directa exige elegir despacho.
+    if (!lines.length || (!selectedTable && !dispatch) || actionLock.current) return;
     actionLock.current = true;
     setConfirming(true);
     setError('');
@@ -430,7 +432,7 @@ export default function SellScreen({ active, onBack }) {
           let primaryId;
           if (openOrders.length) await appendPosItemsToOrder(openOrders[0].id, unsavedLines, taxRate);
           else {
-            const created = await createPosOrder({ items: unsavedLines, paymentMethod: method, taxRate, customer, tableId: selectedTable.id, keepOpen: true });
+            const created = await createPosOrder({ items: unsavedLines, paymentMethod: method, taxRate, tableId: selectedTable.id, keepOpen: true });
             primaryId = created.id;
           }
           primaryId = primaryId || openOrders[0]?.id;
@@ -449,15 +451,18 @@ export default function SellScreen({ active, onBack }) {
         setSelectedTable(null);
         setDraftTable(null);
       } else {
-        order = await createPosOrder({ items: lines, paymentMethod: method, taxRate, coupon, customer });
+        order = await createPosOrder({ items: lines, paymentMethod: method, taxRate, coupon, dispatch });
       }
-      setSuccess(order);
-      setPaidMethod(method);
+      setDispatch(null);
       // Keep the successful charge visible even if local storage fails.
       // Clearing memory immediately prevents submitting the same draft again.
       draft.clear().catch(() => Alert.alert('Venta cobrada', 'No se pudo limpiar el borrador del dispositivo. No vuelvas a cobrar esta venta.'));
       setCartOpen(false);
       setCheckoutOpen(false);
+      router.push({ pathname: '/venta-registrada', params: {
+        id: order.id, pedido: String(order.order_number || order.id.slice(0, 6)),
+        total: String(order.total), method: METHOD_LABELS[method],
+      } });
     } catch (err) {
       setError(err.message || 'Error al cobrar.');
     } finally {
@@ -503,29 +508,6 @@ export default function SellScreen({ active, onBack }) {
     return <SellSkeleton onBack={onBack} />;
   }
 
-  if (success) {
-    return (
-      <View style={styles.container}>
-      <ScreenHeader onBack={leavePos} title="Punto de venta" />
-      <View style={styles.center}>
-        <Text style={styles.okCheck}>✓</Text>
-        <Text style={styles.okTitle}>Venta registrada</Text>
-        <Text style={styles.okTotal}>{fmtMoney(success.total)}</Text>
-        <Text style={styles.okSub}>
-          Pedido #{success.order_number || success.id.slice(0, 6)}
-          {paidMethod ? ` · ${METHOD_LABELS[paidMethod]}` : ''}
-        </Text>
-        <TouchableOpacity
-          style={styles.button}
-          onPress={() => setSuccess(null)}
-        >
-          <Text style={styles.buttonText}>Nueva venta</Text>
-        </TouchableOpacity>
-      </View>
-      </View>
-    );
-  }
-
   if (checkoutOpen) {
     return (
       <>
@@ -542,10 +524,9 @@ export default function SellScreen({ active, onBack }) {
         couponCode={coupon?.code}
         couponMinTotal={coupon?.min_total || 0}
         hideCoupon={!!selectedTable}
-        hideCustomer={!!selectedTable}
-        totalOverride={selectedTable ? tableOrders.reduce((sum, order) => sum + (Number(order.total) || 0), 0) + unsavedLines.reduce((sum, line) => sum + line.price * line.qty, 0) : undefined}
-        customer={customer}
-        onCustomerChange={(field, value) => setCustomer(current => ({ ...current, [field]: value }))}
+        hideDispatch={!!selectedTable}
+        dispatch={selectedTable ? 'local' : dispatch}
+        onDispatch={setDispatch}
         onApplyCoupon={applyCoupon}
         onRemoveCoupon={() => { setCoupon(null); setError(''); }}
         onBack={() => {
@@ -691,8 +672,8 @@ export default function SellScreen({ active, onBack }) {
             <View style={styles.viewQty}>
               <Text style={styles.viewQtyText}>{count}</Text>
             </View>
-            <Text style={styles.viewOrderText}>
-              Ver pedido · {fmtMoney(total)}
+            <Text style={styles.viewOrderText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+              Ver pedido {fmtMoney(total)}
             </Text>
           </TouchableOpacity>
         </View>
@@ -761,7 +742,7 @@ const styles = StyleSheet.create({
   // Tabs superiores: altura fija y sin compresión para que nunca
   // se deformen (carga async, nombres largos o rotación).
   // Píldoras de 40pt con feedback instantáneo al tocar (§1).
-  tabsScroll: { height: 48, marginTop: 0, flexGrow: 0, flexShrink: 0 },
+  tabsScroll: { height: 48, marginTop: 12, flexGrow: 0, flexShrink: 0 },
   tabs: { paddingHorizontal: 16, alignItems: 'center', gap: 8 },
   tab: { borderRadius: BUTTON_RADIUS,
     height: 40,
@@ -808,30 +789,30 @@ const styles = StyleSheet.create({
     right: 16,
   },
   viewOrder: { borderRadius: BUTTON_RADIUS,
-    backgroundColor: '#000',
-
-    height: 60,
+    backgroundColor: ACCENT_BLUE,
+    paddingHorizontal: 16,
+    height: 56,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 10,
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
   },
   viewQty: {
     backgroundColor: '#fff',
     borderRadius: 999,
-    minWidth: 28,
-    height: 28,
+    minWidth: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
     paddingHorizontal: 6,
   },
-  viewQtyText: { color: '#000', fontSize: 13, fontWeight: '800' },
-  viewOrderText: { color: '#fff', fontWeight: '800', fontSize: 15 },
+  viewQtyText: { color: ACCENT_BLUE, fontSize: 16, fontWeight: '700' },
+  viewOrderText: { flexShrink: 1, color: '#fff', fontWeight: '600', fontSize: 16, lineHeight: 20 },
   button: { borderRadius: BUTTON_RADIUS,
     backgroundColor: '#000',
 

@@ -1,3 +1,4 @@
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import ScreenHeader from './ScreenHeader';
 import Image from './SkeletonImage';
@@ -109,7 +110,7 @@ export default function BusinessProfile({ visible, onClose, onLogout, prepTime, 
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F7F7F7', paddingTop: 0 },
+  container: { flex: 1, backgroundColor: SCREEN_BACKGROUND, paddingTop: 0 },
   grabber: {
     width: 36,
     height: 5,
@@ -133,8 +134,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  body: { flex: 1, marginTop: 12 },
-  bodyContent: { paddingHorizontal: 16, paddingBottom: 16 },
+  body: { flex: 1 },
+  bodyContent: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
   identity: { alignItems: 'center', marginTop: 8, marginBottom: 20 },
   avatar: { width: 84, height: 84, borderRadius: 42, backgroundColor: '#E3E3E8' },
   avatarFallback: { alignItems: 'center', justifyContent: 'center' },

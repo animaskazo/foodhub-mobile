@@ -30,19 +30,20 @@ import {
 import { summarizePaymentMethods } from '../lib/paymentSummary';
 import { findCachedProductImage } from '../lib/pos';
 import CartSheet from './CartSheet';
-import OrderRow from '../components/OrderRow';
+import DashboardOrderCard from '../components/DashboardOrderCard';
+import TiltLogo from '../components/TiltLogo';
 import OrderStatusSheet from '../components/OrderStatusSheet';
 import BusinessProfile from '../components/BusinessProfile';
 import StoreCover, { COVER_HEIGHT } from '../components/StoreCover';
 import DateRangeFilter from '../components/DateRangeFilter';
 import { presetRange, rangeBounds, shiftDate, summarizePeriod } from '../lib/dateRange';
-import { Bone, SkeletonSlot, DashboardSalesPlaceholder, OrderRowPlaceholder } from '../components/Skeleton';
-import { DashboardMetricCards, SalesByChannelCard, SalesByPaymentMethodCard, SalesSparkline, SalesTrendCard, summarizeChannels, summarizeDailySales } from '../components/DashboardAnalytics';
+import { Bone, SkeletonSlot, DashboardOrderCardPlaceholder } from '../components/Skeleton';
+import { DashboardMetricCards, DashboardAnalyticsCarousel, SalesSparkline, summarizeChannels, summarizeDailySales } from '../components/DashboardAnalytics';
 
 export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo, active }) {
   const insets = useSafeAreaInsets();
   const coverHeight = COVER_HEIGHT + insets.top;
-  const [period, setPeriod] = useState(() => presetRange(1));
+  const [period, setPeriod] = useState(() => presetRange(7));
   const [summary, setSummary] = useState({ revenue: 0, count: 0, ticket: 0 });
   const [visits, setVisits] = useState(0);
   const [yesterday, setYesterday] = useState(0);
@@ -60,6 +61,7 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
   const [prepTime, setPrepTime] = useState(() => peekMyStore()?.org?.prep_time ?? 0);
   const [coverUrl, setCoverUrl] = useState(() => peekMyStore()?.org?.cover_url || null);
   const [coverVisible, setCoverVisible] = useState(true);
+  const [logoVisible, setLogoVisible] = useState(true);
   const [scrollY] = useState(() => new Animated.Value(0));
   const load = useCallback(async (force = false) => {
     const id = ++request.current;
@@ -146,7 +148,11 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
         contentContainerStyle={styles.content}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
           useNativeDriver: Platform.OS !== 'web',
-          listener: (event) => setCoverVisible(event.nativeEvent.contentOffset.y < coverHeight - insets.top),
+          listener: (event) => {
+            const offset = event.nativeEvent.contentOffset.y;
+            setCoverVisible(offset < coverHeight - insets.top);
+            setLogoVisible(offset < coverHeight + 12);
+          },
         })}
         scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="never"
@@ -167,8 +173,9 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
       <SkeletonSlot loading={loading}>
         <StoreCover height={coverHeight} scrollY={scrollY} uri={coverUrl} active={active && coverVisible && !profileOpen && !selected} />
       </SkeletonSlot>
-      <View style={styles.header}>
+      <View style={styles.header} pointerEvents="box-none">
         <SkeletonSlot loading={loading} placeholder={<Bone width={68} height={68} radius={34} />}>
+        <TiltLogo active={active && logoVisible && !loading && !profileOpen && !selected} accessibilityLabel={`Logo de ${storeName || 'tu negocio'}`}>
         {storeLogo ? (
           <Image source={{ uri: storeLogo }} style={styles.avatar} />
         ) : (
@@ -178,6 +185,7 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
             </Text>
           </View>
         )}
+        </TiltLogo>
         </SkeletonSlot>
         <TouchableOpacity onPress={() => setProfileOpen(true)} style={styles.profile} activeOpacity={0.7}
           accessibilityRole="button" accessibilityLabel="Ver perfil del negocio">
@@ -186,7 +194,7 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
       </View>
       </View>
         <View style={styles.headerText}>
-          <SkeletonSlot loading={loading} style={{ flex: 1, minWidth: 0 }}>
+          <SkeletonSlot loading={loading} style={{ flex: 1, minWidth: 0 }} placeholder={<Bone width="75%" height={24} style={{ marginTop: 5 }} />}>
             <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{storeName || 'Mi local'}</Text>
           </SkeletonSlot>
           <DateRangeFilter value={period} onChange={changePeriod} />
@@ -195,15 +203,19 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <>
 
-      <SkeletonSlot loading={contentLoading} placeholder={<DashboardSalesPlaceholder />}>
-      <View style={styles.hero}>
+      <View style={styles.hero} accessibilityState={{ busy: contentLoading }}>
         <View style={styles.heroTop}>
           <View style={styles.heroMain}>
-            <Text style={styles.heroLabel}>{period.days === 1 ? 'Vendido hoy' : 'Ventas del período'}</Text>
-            <Text style={styles.heroValue} numberOfLines={1} adjustsFontSizeToFit>{fmtMoney(summary.revenue)}</Text>
+            <SkeletonSlot loading={contentLoading} placeholder={<Bone width={112} height={11} style={{ marginTop: 5 }} />}>
+              <Text style={styles.heroLabel}>{period.days === 1 ? 'Vendido hoy' : 'Ventas del período'}</Text>
+            </SkeletonSlot>
+            <SkeletonSlot loading={contentLoading} placeholder={<Bone width="72%" height={32} style={{ marginTop: 5 }} />}>
+              <Text style={styles.heroValue} numberOfLines={1} adjustsFontSizeToFit>{fmtMoney(summary.revenue)}</Text>
+            </SkeletonSlot>
           </View>
-          <View style={styles.sparkline}><SalesSparkline days={analytics.days} /></View>
+          <View style={styles.sparkline}><SkeletonSlot loading={contentLoading} placeholder={<Bone width={82} height={26} radius={6} style={{ marginTop: 3 }} />}><SalesSparkline days={analytics.days} /></SkeletonSlot></View>
         </View>
+        <SkeletonSlot loading={contentLoading} placeholder={<Bone width="68%" height={10} style={{ marginTop: 6 }} />}>
         <Text style={styles.heroDelta} numberOfLines={1}>
           {yesterday > 0
             ? `${summary.revenue >= yesterday ? '+' : ''}${Math.round(
@@ -211,23 +223,24 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
               )}% vs ${period.days === 1 ? 'ayer' : 'período anterior'} (${fmtMoney(yesterday)})`
             : 'Sin ventas en el período anterior'}
         </Text>
-        <View style={styles.visitsLine}>
-          <Text style={styles.visitsValue}>{visits.toLocaleString('es-CL')}</Text>
-          <Text style={styles.visitsLabel}>visitas en el período</Text>
-        </View>
+        </SkeletonSlot>
+        <SkeletonSlot loading={contentLoading} placeholder={<View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}><Bone width={28} height={12} /><Bone width={104} height={10} style={{ marginTop: 1 }} /></View>}>
+          <View style={styles.visitsLine}>
+            <Text style={styles.visitsValue}>{visits.toLocaleString('es-CL')}</Text>
+            <Text style={styles.visitsLabel}>visitas en el período</Text>
+          </View>
+        </SkeletonSlot>
       </View>
 
-      </SkeletonSlot>
       <DashboardMetricCards totalOrders={totalOrders} ticket={summary.ticket} loading={contentLoading} />
-      {!contentLoading && <>
-        <SalesByChannelCard channels={analytics.channels} />
-        <SalesByPaymentMethodCard methods={analytics.paymentMethods} />
-        <SalesTrendCard days={analytics.days} />
-      </>}
+      <Text style={styles.statisticsTitle} accessibilityRole="header">Estadísticas</Text>
+      <DashboardAnalyticsCarousel channels={analytics.channels} methods={analytics.paymentMethods} days={analytics.days} loading={contentLoading} />
       <View style={styles.filterRow}>
+        <SkeletonSlot loading={contentLoading} style={{ flex: 1 }} placeholder={<Bone width={138} height={23} style={{ marginTop: 3 }} />}>
         <Text style={styles.section} numberOfLines={1}>
           {contentLoading ? 'Pedidos' : `${totalOrders} ${totalOrders === 1 ? 'Pedido' : 'Pedidos'}`}
         </Text>
+        </SkeletonSlot>
       </View>
 
       {!error && <>
@@ -250,18 +263,16 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
       ) : (
       <>
         {(contentLoading && !recent.length
-          ? Array.from({ length: 4 }, (_, i) => ({ id: `loading-${i}`, created_at: new Date().toISOString(), total: 0, status: 'paid' }))
-          : recent).map((o, i, rows) => (
-          <SkeletonSlot key={o.id} loading={contentLoading} placeholder={<OrderRowPlaceholder />}>
-          <OrderRow
+          ? Array.from({ length: 4 }, (_, i) => ({ id: `loading-${i}`, created_at: new Date().toISOString(), total: 0, status: 'confirmed' }))
+          : recent).map((o) => (
+          <SkeletonSlot key={o.id} loading={contentLoading} placeholder={<DashboardOrderCardPlaceholder order={o} prepMinutes={prepTime} />}>
+          <DashboardOrderCard
             key={o.id}
             order={o}
             prepMinutes={prepTime}
             onOrderUpdated={handleOrderUpdated}
             onEditStatus={() => setStatusOrder(o)}
             onPress={() => { if (!contentLoading) setSelected(o); }}
-            first={i === 0}
-            last={i === rows.length - 1}
           />
           </SkeletonSlot>
         ))}
@@ -359,10 +370,11 @@ const styles = StyleSheet.create({
   brandHeader: {
     marginHorizontal: -16,
     marginTop: -16,
-    marginBottom: 20,
-    backgroundColor: '#1C1C1E',
+    paddingBottom: 12,
+    marginBottom: 8,
+    backgroundColor: SCREEN_BACKGROUND,
   },
-  header: { position: 'absolute', left: 20, right: 16, bottom: -12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  header: { position: 'absolute', left: 20, right: 16, bottom: 0, zIndex: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   avatar: {
     width: 68,
     height: 68,
@@ -388,7 +400,7 @@ const styles = StyleSheet.create({
   error: { color: '#FF3B30', fontSize: 13, marginBottom: 12 },
   // Hero claro para equilibrar el header oscuro (Square: alto
   // contraste negro/blanco, superficies planas, sin degradados).
-  filterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 10 },
+  filterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 16 },
   hero: {
     backgroundColor: '#fff',
     borderWidth: 1,
@@ -406,7 +418,8 @@ const styles = StyleSheet.create({
   visitsLine: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 },
   visitsValue: { lineHeight: 16, color: '#1C1C1E', fontSize: 12, fontWeight: '700' },
   visitsLabel: { lineHeight: 16, color: '#8E8E93', fontSize: 11 },
-  section: { flex: 1, fontSize: 20, fontWeight: '800', color: '#000', marginLeft: 4 },
+  statisticsTitle: { fontSize: 24, lineHeight: 29, fontWeight: '600', color: '#000', marginBottom: 16 },
+  section: { fontSize: 24, lineHeight: 29, fontWeight: '600', color: '#000', marginLeft: 0 },
   empty: { padding: 16, paddingLeft: 0, color: '#8E8E93', fontSize: 14 },
   emptyWrap: {
     flex: 1,

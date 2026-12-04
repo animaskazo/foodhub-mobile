@@ -1,7 +1,8 @@
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import CouponSheet from '../components/CouponSheet';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import ScreenHeader from '../components/ScreenHeader';
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -9,15 +10,54 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   ScrollView,
-  TextInput,
   Keyboard,
-  KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
-import { Banknote, CreditCard, Landmark, Check, Ticket, X } from 'lucide-react-native';
+import { ACCENT_BLUE } from '../lib/colors';
+import { ShoppingBag, Store, Truck, Banknote, CreditCard, Landmark, Check, Ticket, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fmtMoney } from '../lib/store';
+
+const DISPATCH = [
+  { id: 'pickup', label: 'Retiro', Icon: ShoppingBag },
+  { id: 'local', label: 'Local', Icon: Store },
+  { id: 'delivery', label: 'Delivery', Icon: Truck },
+];
+
+function ChoiceGroup({ title, options, selected, onSelect, busy }) {
+  return <View style={{ marginBottom: 20 }}>
+      <Text style={styles.section}>{title}</Text>
+      <View style={styles.methods}>
+        {options.map(({ id, label, Icon }) => {
+          const active = selected === id;
+          return (
+            <TouchableOpacity
+              key={id}
+              onPress={() => onSelect(id)}
+              disabled={busy}
+              hitSlop={4}
+              activeOpacity={0.7}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: active }}
+              accessibilityLabel={label}
+              style={[styles.method, active && styles.methodActive]}
+            >
+              <View
+                style={[styles.check, active && styles.checkActive]}
+                pointerEvents="none"
+              >
+                <Check size={12} color={active ? ACCENT_BLUE : '#C7C7CC'} strokeWidth={3} />
+              </View>
+              <Icon size={22} color={active ? '#fff' : '#000'} />
+              <Text style={[styles.methodText, active && styles.methodTextActive]}>
+                {label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+  </View>;
+}
 
 const METHODS = [
   { id: 'cash', label: 'Efectivo', Icon: Banknote },
@@ -42,23 +82,28 @@ export default function CheckoutScreen({
   onApplyCoupon,
   onRemoveCoupon,
   couponMinTotal = 0,
+  // Cobro de cuenta de mesa: sin cupón, despacho fijo y total de la cuenta.
   hideCoupon = false,
-  hideCustomer = false,
+  hideDispatch = false,
   totalOverride,
   error = '',
-  customer = { name: '', phone: '' },
-  onCustomerChange,
+  dispatch,
+  onDispatch,
 }) {
   const [couponOpen, setCouponOpen] = useState(false);
-  const scrollRef = useRef(null);
-  const phoneInputRef = useRef(null);
+  const insets = useSafeAreaInsets();
   const busy = confirming;
-  const paymentDisabled = busy || (!!couponCode && discount <= 0);
+  const paymentDisabled = busy || !dispatch || !method || (!!couponCode && discount <= 0);
   const linesTotal = lines.reduce((acc, l) => acc + l.price * l.qty, 0);
   const total = totalOverride ?? Math.max(0, linesTotal - Math.round(Number(discount) || 0));
   const count = lines.reduce((acc, l) => acc + l.qty, 0);
-  // Sin barra de navegación en esta sección: solo el área segura.
-  const insets = useSafeAreaInsets();
+
+
+  const handleDispatch = (id) => {
+    if (id === dispatch) return;
+    Haptics.selectionAsync().catch(() => {});
+    onDispatch(id);
+  };
 
   const handleMethod = (id) => {
     if (id === method) return;
@@ -74,11 +119,8 @@ export default function CheckoutScreen({
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={insets.top}
-      style={styles.container}
-    >
+    <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+
       <ScreenHeader title="Cobrar" onBack={onBack} backDisabled={busy} style={{ marginHorizontal: -20 }} action={!hideCoupon && (
 <TouchableOpacity style={[styles.back, couponCode && styles.couponSelected]} disabled={busy}
           onPress={() => { Keyboard.dismiss(); setCouponOpen(true); }}
@@ -89,7 +131,7 @@ export default function CheckoutScreen({
       )} />
 
 
-      <ScrollView ref={scrollRef} style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <View style={styles.hero}>
         <Text style={styles.heroLabel}>Total a cobrar</Text>
         {discount > 0 && <Text style={styles.originalTotal}>{fmtMoney(linesTotal)}</Text>}
@@ -112,53 +154,17 @@ export default function CheckoutScreen({
         </View>
       </View> : null}
 
-      <Text style={styles.section}>Medio de pago</Text>
-      <View style={styles.methods}>
-        {METHODS.map(({ id, label, Icon }) => {
-          const active = method === id;
-          return (
-            <TouchableOpacity
-              key={id}
-              onPress={() => handleMethod(id)}
-              disabled={busy}
-              hitSlop={4}
-              activeOpacity={0.7}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: active }}
-              accessibilityLabel={`Pagar con ${label}`}
-              style={[styles.method, active && styles.methodActive]}
-            >
-              <View
-                style={[styles.check, active && styles.checkActive]}
-                pointerEvents="none"
-              >
-                <Check size={12} color={active ? '#000' : '#C7C7CC'} strokeWidth={3} />
-              </View>
-              <Icon size={22} color={active ? '#fff' : '#000'} />
-              <Text style={[styles.methodText, active && styles.methodTextActive]}>
-                {label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-      {!hideCustomer && <View style={styles.customerSection}>
-        <View style={styles.customerHeading}><Text style={styles.section}>Datos del cliente</Text><Text style={styles.optional}>Opcional</Text></View>
-        <TextInput style={styles.customerInput} value={customer.name} onChangeText={name => onCustomerChange?.('name', name)}
-          placeholder="Nombre" placeholderTextColor="#8E8E93" accessibilityLabel="Nombre del cliente, opcional"
-          editable={!busy} maxLength={100} autoCapitalize="words" autoCorrect={false} autoComplete="name" textContentType="name"
-          returnKeyType="next" onSubmitEditing={() => phoneInputRef.current?.focus()}
-          onFocus={() => scrollRef.current?.scrollToEnd({ animated: true })} />
-        <TextInput ref={phoneInputRef} style={styles.customerInput} value={customer.phone} onChangeText={phone => onCustomerChange?.('phone', phone)}
-          placeholder="Teléfono" placeholderTextColor="#8E8E93" accessibilityLabel="Teléfono del cliente, opcional"
-          editable={!busy} maxLength={30} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber"
-          returnKeyType="done" onSubmitEditing={Keyboard.dismiss}
-          onFocus={() => scrollRef.current?.scrollToEnd({ animated: true })} />
-      </View>}
+      {!hideDispatch && <ChoiceGroup title="Tipo de despacho" options={DISPATCH} selected={dispatch} onSelect={handleDispatch} busy={busy} />}
+      <ChoiceGroup title="Medio de pago" options={METHODS} selected={method} onSelect={handleMethod} busy={busy} />
       </ScrollView>
 
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
+      <View style={styles.footer}>
       {error ? <Text style={styles.couponError} accessibilityLiveRegion="polite">{error}</Text> : null}
+      <View style={styles.footerActions}>
+      <TouchableOpacity style={styles.cancel} onPress={onCancel} disabled={busy}
+        accessibilityRole="button" accessibilityLabel="Cancelar cobro y seguir vendiendo">
+        <Text style={styles.cancelText}>Cancelar</Text>
+      </TouchableOpacity>
       <TouchableOpacity
         style={[styles.pay, paymentDisabled && styles.payDisabled]}
         onPress={handleConfirm}
@@ -174,27 +180,19 @@ export default function CheckoutScreen({
           <Text style={styles.payText}>Confirmar pago · {fmtMoney(total)}</Text>
         )}
       </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.cancel}
-        onPress={onCancel}
-        activeOpacity={0.7}
-        disabled={busy}
-        accessibilityRole="button"
-        accessibilityLabel="Cancelar cobro y seguir vendiendo"
-      >
-        <Text style={styles.cancelText}>Cancelar</Text>
-      </TouchableOpacity>
       </View>
+      </View>
+
       {!hideCoupon && couponOpen && <CouponSheet initialCode={couponCode || ''} onClose={() => setCouponOpen(false)} onApply={onApplyCoupon} />}
 
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F7F7F7',
+    backgroundColor: SCREEN_BACKGROUND,
     padding: 20,
     paddingTop: 0,
     paddingBottom: 0,
@@ -207,14 +205,24 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   body: { flex: 1, minHeight: 0 },
-  bodyContent: { paddingBottom: 20 },
-  footer: { flexShrink: 0, paddingTop: 16, paddingHorizontal: 20, marginHorizontal: -20, backgroundColor: '#fff', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E5E5E5' },
-  customerSection: { marginTop: 24 },
-  customerHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 },
+  bodyContent: { paddingBottom: 8 },
+  customerDock: { flexShrink: 0, paddingTop: 8, backgroundColor: SCREEN_BACKGROUND },
+  customerCard: { backgroundColor: '#fff', borderRadius: 24, padding: 16 },
+  footer: { paddingTop: 16 },
+  footerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  customerSection: { flexShrink: 0 },
+  customerHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, marginBottom: 8, gap: 8 },
+  customerTitleRow: { flex: 1, flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 },
+  customerTitle: { fontSize: 17, fontWeight: '600', color: '#111' },
+  hideKeyboard: { minHeight: 44, minWidth: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: BUTTON_RADIUS, backgroundColor: '#E9E9E6' },
+  hideKeyboardHidden: { opacity: 0 },
   optional: { fontSize: 12, color: '#8E8E93' },
-  customerInput: { minHeight: 50, borderRadius: 14, backgroundColor: '#fff', paddingHorizontal: 14, paddingVertical: 12, color: '#111', fontSize: 15, marginTop: 8 },
+  customerFields: { gap: 12 },
+  customerInput: { minHeight: 56, borderRadius: 28, borderWidth: 1, borderColor: '#E2E5EA', backgroundColor: '#fff', paddingHorizontal: 20, paddingVertical: 14, color: '#000', fontSize: 16 },
+  customerInputFilled: { backgroundColor: '#F5F5F3' },
+  customerInputFocused: { borderColor: '#8E8E93' },
   modalOverlay: { flex: 1, backgroundColor: '#0006', justifyContent: 'flex-end', alignItems: 'center' },
-  couponSheet: { width: '100%', maxWidth: 500, maxHeight: '90%', borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: '#F7F7F7', padding: 20 },
+  couponSheet: { width: '100%', maxWidth: 500, maxHeight: '90%', borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: SCREEN_BACKGROUND, padding: 20 },
   modalHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   modalTitle: { flex: 1, fontSize: 22, lineHeight: 28, fontWeight: '800', color: '#111' },
   modalDescription: { fontSize: 14, lineHeight: 20, color: '#6E6E73', marginTop: 4, marginBottom: 12 },
@@ -224,10 +232,10 @@ const styles = StyleSheet.create({
   couponCard: { backgroundColor: '#fff', borderRadius: 16, padding: 14, marginBottom: 16 },
   couponTitle: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: '#111' },
   couponInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
-  couponInput: { flex: 1, minWidth: 0, minHeight: 48, backgroundColor: '#F7F7F7', borderRadius: 12, paddingHorizontal: 12, fontSize: 15, color: '#111' },
+  couponInput: { flex: 1, minWidth: 0, minHeight: 48, backgroundColor: SCREEN_BACKGROUND, borderRadius: 12, paddingHorizontal: 12, fontSize: 15, color: '#111' },
   couponApply: { borderRadius: BUTTON_RADIUS,  minHeight: 48, paddingHorizontal: 16,  backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' },
   couponApplyText: { color: '#fff', fontSize: 14, fontWeight: '600' },
-  couponError: { fontSize: 13, lineHeight: 18, color: '#B42318', marginTop: 8 },
+  couponError: { fontSize: 13, lineHeight: 18, color: '#B42318', marginBottom: 12 },
   appliedCoupon: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   couponIdentity: { flex: 1, minWidth: 0 },
   couponHint: { fontSize: 12, lineHeight: 18, color: '#6E6E73', marginTop: 2 },
@@ -276,7 +284,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  methodActive: { backgroundColor: '#000', borderColor: '#000' },
+  methodActive: { backgroundColor: ACCENT_BLUE, borderColor: ACCENT_BLUE },
   // Check chiquito en la esquina: lleno cuando está seleccionado.
   check: {
     position: 'absolute',
@@ -297,7 +305,9 @@ const styles = StyleSheet.create({
   pay: { borderRadius: BUTTON_RADIUS,
     backgroundColor: '#000',
 
-    minHeight: 54,
+    minHeight: 52,
+    flex: 1,
+    minWidth: 0,
     flexShrink: 0,
     paddingHorizontal: 12,
     paddingVertical: 12,
@@ -310,19 +320,19 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   payDisabled: { opacity: 0.5 },
-  payText: { color: '#fff', fontWeight: '700', fontSize: 17 },
+  payText: { color: '#fff', fontWeight: '600', fontSize: 16 },
   // Acción secundaria: superficie neutra, no compite con Confirmar.
   cancel: { borderRadius: BUTTON_RADIUS,
     backgroundColor: '#fff',
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.08)',
 
-    minHeight: 48,
+    minHeight: 52,
+    paddingHorizontal: 20,
     flexShrink: 0,
     paddingVertical: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 8,
   },
   cancelText: { color: '#000', fontWeight: '600', fontSize: 16 },
 });

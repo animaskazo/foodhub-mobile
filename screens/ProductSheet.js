@@ -1,3 +1,5 @@
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
+import { mergeVariantSelection, variantProductPrice } from '../lib/productVariants';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import Image from '../components/SkeletonImage';
 import React, { useEffect, useState } from 'react';
@@ -43,7 +45,7 @@ export default function ProductSheet({ visible, onClose, product, onAdd, initial
         // No pisar lo ya elegido por el mesero si el fetch llega tarde:
         // se conservan selecciones válidas y solo se rellenan los
         // grupos obligatorios aún sin elegir.
-        setSelected((prev) => mergeWithDefaults(prev, data.groups));
+        setSelected((prev) => mergeVariantSelection(prev, data.groups));
         setExtrasPicked((prev) => {
           const valid = new Set((data.extras || []).map((e) => e.id));
           return prev.filter((id) => valid.has(id));
@@ -120,9 +122,6 @@ export default function ProductSheet({ visible, onClose, product, onAdd, initial
   // si ya hay datos (caché), se puede elegir aunque revalide por detrás.
   const optionsReady = !optionsError && (!loadingOptions || hasOptions);
   const addDisabled = missingRequired || !optionsReady;
-  // Transparencia del precio: cuánto suman las opciones sobre la base.
-  const optionsDelta = unitPrice - Math.max(0, Math.round(Number(product.price) || 0));
-
   const handleAdd = () => {
     if (addDisabled) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
@@ -173,9 +172,9 @@ export default function ProductSheet({ visible, onClose, product, onAdd, initial
                 >
                   <Defs>
                     <LinearGradient id="heroShade" x1="0" y1="0" x2="0" y2="1">
-                      <Stop offset="0" stopColor="#F7F7F7" stopOpacity="0" />
-                      <Stop offset="0.55" stopColor="#F7F7F7" stopOpacity="1" />
-                      <Stop offset="1" stopColor="#F7F7F7" stopOpacity="1" />
+                      <Stop offset="0" stopColor={SCREEN_BACKGROUND} stopOpacity="0" />
+                      <Stop offset="0.55" stopColor={SCREEN_BACKGROUND} stopOpacity="1" />
+                      <Stop offset="1" stopColor={SCREEN_BACKGROUND} stopOpacity="1" />
                     </LinearGradient>
                   </Defs>
                   <Rect x="0" y="0" width="100%" height="100%" fill="url(#heroShade)" />
@@ -187,7 +186,7 @@ export default function ProductSheet({ visible, onClose, product, onAdd, initial
             <View style={styles.heroContent}>
               {categoryName ? <Text style={styles.kicker}>{categoryName}</Text> : null}
               <Text style={styles.name}>{product.name}</Text>
-              <Text style={styles.price}>{fmtMoney(product.price)}</Text>
+              <Text style={styles.price}>{fmtMoney(unitPrice)}</Text>
               {product.description ? (
                 <Text style={styles.description}>{product.description}</Text>
               ) : null}
@@ -231,7 +230,7 @@ export default function ProductSheet({ visible, onClose, product, onAdd, initial
                             activeOpacity={0.7}
                             accessibilityRole="radio"
                             accessibilityState={{ checked: active }}
-                            accessibilityLabel={`${o.name}, ${formatDelta(o.price)}`}
+                            accessibilityLabel={`${o.name}, ${fmtMoney(variantProductPrice(product.price, groups, selected, g.id, o))}`}
                             style={[styles.option, active && styles.optionActive]}
                           >
                             <View style={[styles.radio, active && styles.radioActive]} pointerEvents="none">
@@ -241,7 +240,7 @@ export default function ProductSheet({ visible, onClose, product, onAdd, initial
                               {o.name}
                             </Text>
                             <Text style={[styles.optionPrice, active && styles.optionPriceActive]}>
-                              {formatDelta(o.price)}
+                              {fmtMoney(variantProductPrice(product.price, groups, selected, g.id, o))}
                             </Text>
                           </TouchableOpacity>
                         );
@@ -293,14 +292,6 @@ export default function ProductSheet({ visible, onClose, product, onAdd, initial
         </ScrollView>
 
         <View style={styles.footer}>
-          {optionsDelta !== 0 ? (
-            <Text style={styles.breakdown} numberOfLines={2}>
-              Base {fmtMoney(product.price)}
-              {optionsDelta > 0
-                ? `  +  ${fmtMoney(optionsDelta)} en opciones`
-                : `  −  ${fmtMoney(-optionsDelta)} en opciones`}
-            </Text>
-          ) : null}
           <TouchableOpacity
             style={[styles.add, addDisabled && styles.addDisabled]}
             onPress={handleAdd}
@@ -325,22 +316,7 @@ export default function ProductSheet({ visible, onClose, product, onAdd, initial
 
 function initialVariants(selection, groups) {
   const selected = Object.fromEntries((selection?.variants || []).map(variant => [variant.groupId, variant.optionId]));
-  return groups ? mergeWithDefaults(selected, groups) : selected;
-}
-
-// Fusiona la selección actual con los grupos recién cargados:
-// mantiene lo elegido si la opción sigue existiendo y completa
-// los obligatorios faltantes con su primera opción.
-function mergeWithDefaults(prev, groups) {
-  const next = { ...(prev || {}) };
-  (groups || []).forEach((g) => {
-    const stillValid = (g.options || []).some((o) => o.id === next[g.id]);
-    if (!stillValid) {
-      if (g.required && g.options?.length > 0) next[g.id] = g.options[0].id;
-      else delete next[g.id];
-    }
-  });
-  return next;
+  return groups ? mergeVariantSelection(selected, groups) : selected;
 }
 
 function formatDelta(price) {
@@ -352,7 +328,7 @@ function formatDelta(price) {
 
 const styles = StyleSheet.create({
   floatingClose: { position: 'absolute', top: 12, right: 16, zIndex: 20, width: 48, height: 48, borderRadius: BUTTON_RADIUS, backgroundColor: 'rgba(255,255,255,0.94)', alignItems: 'center', justifyContent: 'center' },
-  container: { flex: 1, backgroundColor: '#F7F7F7', paddingTop: 0 },
+  container: { flex: 1, backgroundColor: SCREEN_BACKGROUND, paddingTop: 0 },
   grabber: {
     width: 36,
     height: 5,
@@ -364,8 +340,8 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   bodyContent: { paddingBottom: 16 },
   // Hero: foto a sangre con degradado al color del lienzo, contenido encima.
-  hero: { minHeight: 400, justifyContent: 'flex-end', overflow: 'hidden', backgroundColor: '#F7F7F7' },
-  heroFallback: { backgroundColor: '#F7F7F7' },
+  hero: { minHeight: 400, justifyContent: 'flex-end', overflow: 'hidden', backgroundColor: SCREEN_BACKGROUND },
+  heroFallback: { backgroundColor: SCREEN_BACKGROUND },
   heroContent: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 20 },
   // Jerarquía sobre el blur (§15): kicker tenue, nombre blanco,
   // precio destacado y descripción pequeña.
@@ -471,7 +447,7 @@ const styles = StyleSheet.create({
   footer: {
     padding: 16,
     paddingBottom: 28,
-    backgroundColor: '#F7F7F7',
+    backgroundColor: SCREEN_BACKGROUND,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: '#E5E5EA',
   },

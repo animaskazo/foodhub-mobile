@@ -1,3 +1,4 @@
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { BUTTON_RADIUS, BUTTON_PRIMARY } from '../lib/buttonTheme';
 import ScreenHeader from './ScreenHeader';
 import React, { useEffect, useRef, useState } from 'react';
@@ -50,9 +51,9 @@ export default function OrderPaymentSheet({ order, onClose, onSaved }) {
       <ScreenHeader title="Registrar pago" onClose={close} closeDisabled={saving} style={{ marginHorizontal: -20 }} />
       <ScrollView contentContainerStyle={s.content}>
         {loading ? <View accessibilityLabel="Consultando saldo" accessibilityState={{ busy: true }}>
-          <View style={s.amountCard}><Text style={s.subtitle}>Saldo pendiente</Text><Bone width={160} height={44} style={{ marginVertical: 4 }} /></View>
+          <View style={s.amountCard}><Text style={s.subtitle}>Saldo pendiente</Text><Bone width={144} height={32} style={{ marginVertical: 4 }} /></View>
           <Text style={s.label}>Forma de pago</Text>
-          {MANUAL_PAYMENT_METHODS.map(option => <View key={option.id} style={s.option}><Bone width={22} height={22} /><Bone width={120} height={20} /></View>)}
+          {MANUAL_PAYMENT_METHODS.map(option => <View key={option.id} style={s.option}><Bone width={16} height={16} radius={4} /><Bone width={112} height={12} /></View>)}
         </View> : plan ? <>
           <View style={s.amountCard}><Text style={s.subtitle}>Saldo pendiente</Text><Text style={s.amount}>{fmtMoney(plan.amount)}</Text>
             {plan.paid > 0 && <Text style={s.subtitle}>Ya pagado: {fmtMoney(plan.paid)}</Text>}</View>
@@ -80,12 +81,12 @@ export default function OrderPaymentSheet({ order, onClose, onSaved }) {
   </Modal>;
 }
 const s = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: '#F7F7F7', padding: 20, paddingTop: 0 },
+  sheet: { flex: 1, backgroundColor: SCREEN_BACKGROUND, padding: 20, paddingTop: 0 },
   heading: { flexDirection: 'row', gap: 12, alignItems: 'center', marginBottom: 24 }, copy: { flex: 1 },
   title: { fontSize: 23, lineHeight: 29, fontWeight: '700', color: '#111', letterSpacing: -0.5 },
   subtitle: { color: '#6E6E73', fontSize: 14, lineHeight: 21, marginTop: 4 },
   close: { borderRadius: BUTTON_RADIUS,  width: 44, height: 44,  backgroundColor: '#E5E5EA', alignItems: 'center', justifyContent: 'center' },
-  content: { paddingBottom: 24 }, amountCard: { padding: 20, borderRadius: 18, backgroundColor: '#fff', marginBottom: 28 },
+  content: { paddingTop: 12, paddingBottom: 24 }, amountCard: { padding: 20, borderRadius: 18, backgroundColor: '#fff', marginBottom: 28 },
   amount: { fontSize: 36, lineHeight: 44, fontWeight: '700', color: '#111', letterSpacing: -1, marginVertical: 4 },
   label: { fontSize: 16, fontWeight: '600', color: '#111', marginBottom: 12 },
   option: { borderRadius: BUTTON_RADIUS,  minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16,  backgroundColor: '#fff', borderWidth: 1.5, borderColor: 'transparent', marginBottom: 8 },

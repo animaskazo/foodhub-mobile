@@ -8,10 +8,16 @@
     "expo": "^58.0.0",
     "expo-blur": "~58.0.3",
     "expo-constants": "~58.0.13",
+    "expo-crypto": "~58.0.9",
+    "expo-file-system": "~58.0.15",
     "expo-haptics": "~58.0.5",
+    "expo-image-picker": "~58.0.10",
     "expo-linear-gradient": "~58.0.3",
     "expo-linking": "~58.0.14",
+    "expo-location": "~58.0.23",
+    "expo-maps": "~58.0.11",
     "expo-router": "~58.0.25",
+    "expo-sensors": "~58.0.5",
     "expo-status-bar": "~58.0.3",
     "expo-video": "~58.0.12",
     "expo-web-browser": "~58.0.6",
@@ -31,7 +37,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test:experience": "node --test tests/order-experience.test.mjs tests/order-payments.test.mjs"
+    "test:experience": "node --test tests/order-experience.test.mjs tests/order-payments.test.mjs tests/product-editor.test.mjs tests/order-chips.test.mjs tests/remembered-login.test.mjs tests/logo-motion.test.mjs"
   },
   "private": true,
   "expo": {

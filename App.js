@@ -1,3 +1,4 @@
+import { SCREEN_BACKGROUND } from './lib/surfaces';
 import React, { useEffect, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -8,6 +9,7 @@ import { supabase } from './lib/supabase';
 import { getMyStore, clearStoreCache } from './lib/store';
 import TabBar from './components/TabBar';
 import LoginScreen from './screens/LoginScreen';
+import { rememberedLogin } from './lib/rememberedLogin';
 import DashboardScreen from './screens/DashboardScreen';
 import SalesScreen from './screens/SalesScreen';
 import { LoginSkeleton } from './components/Skeleton';
@@ -18,6 +20,7 @@ export default function App() {
   const focused = pathname === '/';
   const [session, setSession] = useState(null);
   const [checking, setChecking] = useState(true);
+  const [rememberedAccount, setRememberedAccount] = useState(null);
   const [tab, setTab] = useState(section === 'sales' ? 'sales' : 'dashboard');
   useEffect(() => {
     if (['dashboard', 'sales'].includes(section)) setTab(section);
@@ -30,10 +33,13 @@ export default function App() {
   const [storeLogo, setStoreLogo] = useState(null);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
+    let mounted = true;
+    Promise.all([supabase.auth.getSession(), rememberedLogin.read()]).then(([{ data }, account]) => {
+      if (!mounted) return;
       setSession(data.session ?? null);
+      setRememberedAccount(account);
       setChecking(false);
-    });
+    }).catch(() => { if (mounted) setChecking(false); });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
       setSession(s);
       if (!s) {
@@ -43,27 +49,34 @@ export default function App() {
         setStoreLogo(null);
       }
     });
-    return () => sub.subscription.unsubscribe();
+    return () => { mounted = false; sub.subscription.unsubscribe(); };
   }, []);
 
   useEffect(() => {
     if (!session) return;
+    let current = true;
     getMyStore()
-      .then(({ org }) => {
+      .then(async ({ user, org }) => {
+        if (!current || user.id !== session.user.id) return;
         setStoreName(org.name);
         setStoreLogo(org.logo_url || null);
+        if (user.user_metadata?.must_change_pin === true) return;
+        const account = await rememberedLogin.save({ user, org });
+        if (current && account) setRememberedAccount(account);
       })
       .catch(() => {
+        if (!current) return;
         setStoreName('');
         setStoreLogo(null);
       });
+    return () => { current = false; };
   }, [session]);
 
   if (checking) {
     return <LoginSkeleton />;
   }
 
-  if (!session) return <LoginScreen />;
+  if (!session) return <LoginScreen rememberedAccount={rememberedAccount} onForgetAccount={() => setRememberedAccount(null)} />;
 
   return (
     <SafeAreaProvider>
@@ -97,7 +110,7 @@ export default function App() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  body: { flex: 1 },
+  body: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
   tabPage: { flex: 1, display: 'none' },
   tabPageActive: { display: 'flex' },
 });

@@ -1,9 +1,11 @@
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
   TextInput,
+  Image,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
@@ -18,12 +20,17 @@ import { StatusBar } from 'expo-status-bar';
 import * as WebBrowser from 'expo-web-browser';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { supabase } from '../lib/supabase';
+import { rememberedLogin } from '../lib/rememberedLogin';
+import TiltLogo from '../components/TiltLogo';
 
-export default function LoginScreen() {
+export default function LoginScreen({ rememberedAccount = null, onForgetAccount }) {
+  const [useRemembered, setUseRemembered] = useState(!!rememberedAccount);
+  const [imageFailed, setImageFailed] = useState(false);
+  const remembered = useRemembered && rememberedAccount;
   const passwordInput = useRef(null);
   const [showPassword, setShowPassword] = useState(false);
   const [focused, setFocused] = useState(null);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(rememberedAccount?.email || '');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -49,9 +56,20 @@ export default function LoginScreen() {
     }
   };
 
+  const changeAccount = () => {
+    setUseRemembered(false);
+    setEmail('');
+    setPassword('');
+    setShowPassword(false);
+    setError('');
+    setFocused(null);
+    onForgetAccount?.();
+    rememberedLogin.forget();
+  };
+
   const handleLogin = async () => {
     if (!email.trim() || !password) {
-      setError('Ingresa tu correo y contraseña.');
+      setError(remembered ? 'Ingresa tu contraseña.' : 'Ingresa tu correo y contraseña.');
       return;
     }
     setLoading(true);
@@ -94,14 +112,25 @@ export default function LoginScreen() {
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.screen}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView scrollEnabled={false} bounces={false} alwaysBounceVertical={false} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <Text style={styles.brand} accessibilityLabel="FoodHub">FoodHub</Text>
           <View style={styles.body}>
             <View style={styles.form}>
+              {remembered ? <View style={styles.rememberedIdentity}>
+                <TiltLogo active={!loading} accessibilityLabel={`Logo de ${remembered.storeName || 'tu negocio'}`}>
+                <View style={styles.avatar}>
+                  {remembered.logoUrl && !imageFailed ? <Image source={{ uri: remembered.logoUrl }} style={styles.avatarImage}
+                    resizeMode="cover" accessibilityLabel={`Foto de ${remembered.storeName || 'tu negocio'}`} onError={() => setImageFailed(true)} />
+                    : <Text style={styles.avatarInitials}>{(remembered.storeName || 'FoodHub').slice(0, 2).toUpperCase()}</Text>}
+                </View>
+                </TiltLogo>
+                <Text style={styles.storeName} accessibilityRole="header" accessibilityLabel={`${remembered.storeName || 'Tu negocio'}, ${remembered.email}`}>{remembered.storeName || 'Tu negocio'}</Text>
+              </View> : <>
               <Text style={styles.heading} accessibilityRole="header">Inicia sesión</Text>
               <Text style={styles.description}>Ingresa tu correo y contraseña{ '\n' }para acceder a tu cuenta.</Text>
+              </>}
 
-              <TextInput
+              {!remembered && <TextInput
                 style={[styles.input, email.length > 0 && styles.inputFilled, focused === 'email' && styles.inputFocused]}
                 accessibilityLabel="Correo electrónico"
                 value={email} onChangeText={setEmail} placeholder="Correo electrónico"
@@ -109,9 +138,9 @@ export default function LoginScreen() {
                 keyboardType="email-address" autoComplete="email" textContentType="emailAddress"
                 returnKeyType="next" onSubmitEditing={() => passwordInput.current?.focus()}
                 onFocus={() => setFocused('email')} onBlur={() => setFocused(null)} editable={!loading}
-              />
+              />}
 
-              <View style={[styles.passwordField, password.length > 0 && styles.inputFilled, focused === 'password' && styles.inputFocused]}>
+              <View style={[styles.passwordField, password.length > 0 && styles.inputFilled, focused === 'password' && styles.inputFocused, remembered && styles.rememberedPassword]}>
                 <TextInput ref={passwordInput} style={styles.passwordInput} accessibilityLabel="Contraseña"
                   value={password} onChangeText={setPassword} placeholder="Contraseña"
                   placeholderTextColor="#8E8E93" secureTextEntry={!showPassword}
@@ -132,6 +161,9 @@ export default function LoginScreen() {
                 disabled={loading} accessibilityRole="button" accessibilityLabel="Iniciar sesión" accessibilityState={{ disabled: loading, busy: loading }} activeOpacity={0.75}>
                 {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Iniciar sesión</Text>}
               </TouchableOpacity>
+              {remembered && <Pressable accessibilityRole="button" onPress={changeAccount} disabled={loading} style={styles.changeAccount}>
+                <Text style={styles.accountLinkText}>Usar otra cuenta</Text>
+              </Pressable>}
               <View style={styles.signupRow}>
                 <Text style={styles.signupPrompt}>¿No tienes cuenta?</Text>
                 <Pressable accessibilityRole="button" disabled={loading} style={styles.accountLink}
@@ -153,7 +185,14 @@ export default function LoginScreen() {
   );
 }
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#fff' },
+  rememberedIdentity: { alignItems: 'center' },
+  avatar: { width: 130, height: 130, borderRadius: 65, borderWidth: 4, borderColor: '#fff', backgroundColor: '#E5E5E5', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  avatarImage: { width: '100%', height: '100%', borderRadius: 61 },
+  avatarInitials: { fontSize: 32, fontWeight: '700', color: '#6E6E73' },
+  storeName: { fontSize: 24, lineHeight: 29, fontWeight: '700', color: '#000', textAlign: 'center', marginTop: 24 },
+  rememberedPassword: { marginTop: 44 },
+  changeAccount: { minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  screen: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
   content: { flexGrow: 1, paddingHorizontal: 28 },
   brand: { textAlign: 'center', fontSize: 30, lineHeight: 38, fontWeight: '700', color: '#000', letterSpacing: -1, paddingTop: 20, paddingBottom: 20 },
   body: { flex: 1, justifyContent: 'center', paddingTop: 32, paddingBottom: 32 },
