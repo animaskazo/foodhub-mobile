@@ -32,7 +32,7 @@ function EmailRow({ title, channels, onPress, last, stacked }) {
 // El check aparece o se quita recién cuando el servidor confirma; mientras, la fila tocada muestra un spinner.
 function ChannelPicker({ title, channels, pending, onToggle, onBack }) {
   return <View style={styles.container}>
-    <ScreenHeader title={title} onBack={onBack} />
+    <ScreenHeader variant="sheet" title={title} onBack={onBack} />
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <Text style={styles.section} accessibilityRole="header">Enviar en</Text>
       <View style={styles.group}>
@@ -126,7 +126,7 @@ export default function EmailSettings({ onBack }) {
   return <View style={styles.container}>
     <Animated.View style={[styles.container, { transform: [{ translateX: push.interpolate({ inputRange: [0, 1], outputRange: [0, -width * 0.3] }) }] }]}
       importantForAccessibility={editing ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={!!editing}>
-      <ScreenHeader title="Correos" onBack={onBack} />
+      <ScreenHeader variant="sheet" title="Correos" onBack={onBack} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
         {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}

@@ -8,10 +8,10 @@ export default function ScreenHeader({ title, titleIcon, subtitle, onTitlePress,
   const sheet = variant === 'sheet' || !!onClose;
   return <View style={[styles.header, style]}>
     <View style={[styles.titleRow, sheet && styles.sheetRow]}>
-      {(!sheet || onBack) && <View style={[styles.side, { width: actionWidth }, actionWidth > 44 && { alignItems: 'flex-start' }]}>
+      {(!sheet || onBack) && <View style={[styles.side, { width: actionWidth }, actionWidth > 44 && { alignItems: 'flex-start' }, sheet && styles.sheetBackSide]}>
         {leading || (onBack && <Pressable onPress={onBack} disabled={backDisabled} accessibilityRole="button" accessibilityLabel="Volver"
-          accessibilityState={{ disabled: backDisabled }} style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
-          <ChevronLeft size={21} color="#737373" />
+          accessibilityState={{ disabled: backDisabled }} style={({ pressed }) => [styles.iconButton, sheet && styles.sheetBack, pressed && styles.pressed]}>
+          <ChevronLeft size={sheet ? 25 : 21} color="#737373" />
         </Pressable>)}
       </View>}
       {onTitlePress
@@ -27,12 +27,12 @@ export default function ScreenHeader({ title, titleIcon, subtitle, onTitlePress,
           </Pressable>
         : <Text accessibilityRole="header" style={[styles.title, sheet && styles.sheetTitle]} numberOfLines={sheet ? 2 : 1}>{title}</Text>}
       {trailing}
-      <View style={[styles.side, { width: actionWidth }, actionWidth > 44 && { alignItems: 'flex-end' }, sheet && styles.sheetSide]}>
+      {(!sheet || action || onClose) && <View style={[styles.side, { width: actionWidth }, actionWidth > 44 && { alignItems: 'flex-end' }, sheet && styles.sheetSide]}>
         {action || (onClose && <Pressable onPress={onClose} disabled={closeDisabled} accessibilityRole="button" accessibilityLabel="Cerrar"
           accessibilityState={{ disabled: closeDisabled }} style={({ pressed }) => [styles.iconButton, sheet && styles.sheetClose, pressed && styles.pressed]}>
           <X size={sheet ? 23 : 20} color="#737373" />
         </Pressable>)}
-      </View>
+      </View>}
     </View>
   </View>;
 }
@@ -45,6 +45,9 @@ const styles = StyleSheet.create({
   sheetRow: { minHeight: 80, paddingHorizontal: 20, paddingVertical: 12, gap: 12 },
   sheetTitle: { fontSize: 24, lineHeight: 30, fontWeight: '600', textAlign: 'left', letterSpacing: -0.5 },
   sheetSide: { width: 56, minHeight: 56 },
+  // Dentro de un sheet, las pantallas internas (con volver) usan la misma barra de 80 que la raíz (con cerrar).
+  sheetBackSide: { width: 44, minHeight: 56, marginLeft: -12, marginRight: -4, alignItems: 'flex-start' },
+  sheetBack: { width: 44, minHeight: 56 },
   sheetClose: { borderRadius: BUTTON_RADIUS,  width: 56, minHeight: 56 },
   pressed: { opacity: 0.5 },
   titleButton: { flex: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: 3 },
