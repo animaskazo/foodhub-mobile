@@ -105,15 +105,15 @@ export default function SaleReceiptScreen({ order, method, onDone }) {
 }
 const s = StyleSheet.create({
   viewport: { flex: 1, minHeight: 0 },
-  confirmation: { alignItems: 'center', gap: 6, paddingTop: 12, paddingBottom: 12 },
+  confirmation: { alignItems: 'center', gap: 6, paddingBottom: 16 },
   confirmTitle: { fontSize: 21, fontWeight: '700', color: '#111' },
   formTitle: { fontSize: 18, fontWeight: '700', color: '#111', marginBottom: 8 },
   field: { justifyContent: 'center' },
   optional: { position: 'absolute', right: 18, color: '#C8C8C8', fontSize: 12 },
   validation: { color: '#B42318', fontSize: 13 },
-  success: { padding: 20 },
+  success: { padding: 20, paddingTop: 40 },
   successMessage: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  screen: { flex: 1, backgroundColor: SCREEN_BACKGROUND }, content: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 16 },
+  screen: { flex: 1, backgroundColor: SCREEN_BACKGROUND }, content: { paddingHorizontal: 18, paddingTop: 40, paddingBottom: 16 },
   total: { fontSize: 34, fontWeight: '700', color: '#000' }, meta: { fontSize: 13, color: '#858585', textAlign: 'center' },
   card: { marginTop: 8, gap: 9 },
   title: { fontSize: 18, fontWeight: '600' }, input: { minHeight: 52, borderRadius: 26, backgroundColor: '#fff', paddingLeft: 18, paddingRight: 82, fontSize: 16, color: '#111' },
