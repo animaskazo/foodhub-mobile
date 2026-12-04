@@ -49,7 +49,9 @@ export default function SaleReceiptScreen({ order, method, onDone }) {
       if (skip) onDone();
       else setSaved(true);
     } catch {
-      setError('La venta ya está pagada. No se pudo finalizar este paso. Inténtalo de nuevo.');
+      // Omitir nunca debe atrapar: la venta ya quedó cobrada y registrada.
+      if (skip) { invalidateOrdersCache(); onDone(); return; }
+      setError('No se pudieron guardar los datos del cliente. La venta ya está cobrada; puedes reintentar u omitir.');
     } finally {
       lock.current = false;
       setBusy(false);
@@ -88,7 +90,7 @@ export default function SaleReceiptScreen({ order, method, onDone }) {
     </ScrollView>
     </View>
     {!keyboardVisible && <View style={[s.footer, { paddingBottom: Math.max(12, insets.bottom) }]}>
-      {error ? <Text accessibilityLiveRegion="polite">{error}</Text> : null}
+      {error ? <Text accessibilityLiveRegion="polite" style={s.validation}>{error}</Text> : null}
       <View style={s.row}>
         <Pressable accessibilityRole="button" disabled={busy} onPress={() => finish(true)} style={s.secondary}><Text style={s.secondaryText}>Omitir</Text></Pressable>
         <Pressable accessibilityRole="button" disabled={busy || !canSave} onPress={() => finish(false)}
