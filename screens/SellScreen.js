@@ -18,7 +18,7 @@ import {
   Keyboard,
   Alert,
 } from 'react-native';
-import { Search, X, Monitor, ArrowLeftRight } from 'lucide-react-native';
+import { Search, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import PosProductCard from '../components/PosProductCard';
 import PosCatalogPage from '../components/PosCatalogPage';
@@ -208,14 +208,21 @@ export default function SellScreen({ active, onBack }) {
   const total = Math.max(0, linesTotal - discount);
   const count = lines.reduce((acc, l) => acc + l.qty, 0);
   const unsavedLines = lines.map(line => ({ ...line, qty: Math.max(0, line.qty - (line.savedQty || 0)) })).filter(line => line.qty > 0);
+  const unsavedTotal = unsavedLines.reduce((sum, line) => sum + line.price * line.qty, 0);
+  // Cuenta de la mesa: lo ya enviado a cocina más lo que se está agregando.
+  const tableAccountTotal = tableOrders.reduce((sum, order) => sum + (Number(order.total) || 0), 0) + unsavedTotal;
 
-  const loadTable = async table => {
+  // Productos aún no enviados a cocina que acompañan el cambio de contexto.
+  const carriedCart = carry => Object.fromEntries(carry.map(({ orderId, ...line }) => [line.key || line.id, { ...line, savedQty: 0 }]));
+
+  const loadTable = async (table, carry = []) => {
     const request = ++tableLoadGeneration.current;
     setSelectedTable(table || null);
     setError('');
     restoredDraftTable.current = table?.id || null;
     setDraftTable(table ? { id: table.id, name: table.name } : null);
-    if (!table) { setTableLoading(false); setTableOrders([]); setCart({}); setCoupon(null); return; }
+    setCoupon(null);
+    if (!table) { setTableLoading(false); setTableOrders([]); setCart(carriedCart(carry)); return; }
     setTableLoading(true); setTableOrders([]); setCart({});
     try {
       const orders = await getOpenPosOrdersForTable(table.id);
@@ -234,10 +241,12 @@ export default function SellScreen({ active, onBack }) {
           ? { ...prev, qty: prev.qty + line.qty, savedQty: prev.savedQty + line.qty }
           : { ...line, savedQty: line.qty, orderId: order.id };
       }
+      // Lo traído se suma como pendiente de enviar, sin tocar lo ya guardado.
+      for (const [key, line] of Object.entries(carriedCart(carry))) {
+        merged[key] = merged[key] ? { ...merged[key], qty: merged[key].qty + line.qty } : line;
+      }
       setTableOrders(orders);
       setCart(merged);
-      setCoupon(null);
-      setCustomer({ name: '', phone: '' });
     } catch (err) { if (request === tableLoadGeneration.current) setError(err.message || 'No se pudo abrir la cuenta de esta mesa.'); }
     finally { if (request === tableLoadGeneration.current) setTableLoading(false); }
   };
@@ -256,16 +265,26 @@ export default function SellScreen({ active, onBack }) {
   }, [draft.loading, draftTable?.id]);
 
   const selectTable = table => {
+    const close = () => setTablePickerOpen(false);
     if ((selectedTable?.id || null) === (table?.id || null)) {
+      close();
       if (table && unsavedLines.length === 0) loadTable(table);
       return;
     }
-    const dirty = selectedTable ? unsavedLines.length > 0 : lines.length > 0;
-    if (!dirty) { loadTable(table); return; }
-    Alert.alert('Venta en curso', 'Hay productos sin guardar. Puedes mantener esta venta o descartar esos productos al cambiar de mesa.', [
-      { text: 'Seguir aquí', style: 'cancel' },
-      { text: 'Cambiar y descartar', style: 'destructive', onPress: () => loadTable(table) },
-    ]);
+    // En venta directa todo está pendiente; en una mesa, solo lo no enviado a cocina.
+    const pending = selectedTable ? unsavedLines : lines;
+    if (!pending.length) { close(); loadTable(table); return; }
+    const units = pending.reduce((sum, line) => sum + line.qty, 0);
+    const destination = table ? table.name : 'venta directa';
+    Alert.alert(
+      `¿Llevar ${units} ${units === 1 ? 'producto' : 'productos'} a ${destination}?`,
+      selectedTable ? `Aún no se envían a cocina en ${selectedTable.name}.` : 'Tienes una venta directa en curso.',
+      [
+        { text: `Llevar a ${destination}`, onPress: () => { close(); loadTable(table, pending); } },
+        { text: 'Descartar productos', style: 'destructive', onPress: () => { close(); loadTable(table); } },
+        { text: 'Cancelar', style: 'cancel' },
+      ],
+    );
   };
 
   const saveTableItems = async () => {
@@ -514,7 +533,7 @@ export default function SellScreen({ active, onBack }) {
       <CheckoutScreen
         lines={lines}
         taxRate={taxRate}
-        totalOverride={selectedTable ? tableOrders.reduce((sum, order) => sum + (Number(order.total) || 0), 0) + unsavedLines.reduce((sum, line) => sum + line.price * line.qty, 0) : undefined}
+        totalOverride={selectedTable ? tableAccountTotal : undefined}
         method={method}
         onMethod={setMethod}
         onConfirm={charge}
@@ -544,7 +563,14 @@ export default function SellScreen({ active, onBack }) {
     <View style={styles.container}>
       <View style={styles.catalogToolbar}
         onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
-          <ScreenHeader onBack={leavePos} title="Punto de venta" action={
+          <ScreenHeader onBack={leavePos} title={selectedTable?.name || 'Venta directa'}
+            subtitle={!selectedTable ? 'Sin mesa'
+              : tableLoading ? 'Abriendo cuenta…'
+              : tableOrders.length ? `${fmtMoney(tableAccountTotal)} · ${tableOrders.length} ${tableOrders.length === 1 ? 'pedido' : 'pedidos'}`
+              : unsavedTotal ? `Cuenta nueva · ${fmtMoney(unsavedTotal)}` : 'Mesa libre'}
+            onTitlePress={() => { Keyboard.dismiss(); setTablePickerOpen(true); }}
+            titleAccessibilityLabel={selectedTable ? `${selectedTable.name}, cuenta ${fmtMoney(tableAccountTotal)}. Cambiar mesa` : 'Venta directa, sin mesa. Elegir mesa'}
+            action={
             <Pressable style={styles.searchButton} accessibilityRole="button"
               accessibilityLabel={searchOpen ? 'Cerrar búsqueda' : 'Buscar productos'}
               accessibilityState={{ expanded: searchOpen }}
@@ -555,11 +581,6 @@ export default function SellScreen({ active, onBack }) {
               {searchOpen ? <X size={20} color="#737373" /> : <Search size={20} color="#737373" />}
             </Pressable>
           } />
-      <Pressable style={styles.tableBar} onPress={() => setTablePickerOpen(true)} accessibilityRole="button" accessibilityLabel={selectedTable ? `Cambiar mesa ${selectedTable.name}` : 'Asignar mesa'}>
-        <View style={styles.tableIcon}><Monitor size={17} color="#111" /></View>
-        <View style={styles.tableBarText}><Text style={styles.tableBarTitle}>{selectedTable?.name || 'Venta directa'}</Text><Text style={styles.tableBarSubtitle}>{tableLoading ? 'Cargando cuenta…' : selectedTable ? `${fmtMoney(tableOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0) + unsavedLines.reduce((sum, l) => sum + l.qty * l.price, 0))} · ${tableOrders.length ? 'Cuenta abierta' : 'Mesa disponible'}` : 'Seleccionar mesa'}</Text></View>
-        <ArrowLeftRight size={17} color="#737373" />
-      </Pressable>
       {searchOpen && <TextInput
         style={styles.search}
         value={search}
@@ -692,8 +713,9 @@ export default function SellScreen({ active, onBack }) {
         onChangeQty={changeQty}
         onClearCart={selectedTable ? undefined : () => draft.clear()}
         tableName={selectedTable?.name || 'Venta directa'}
-        tableTotal={selectedTable ? tableOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0) + unsavedLines.reduce((sum, l) => sum + l.qty * l.price, 0) : total}
-        tableSaveTotal={unsavedLines.reduce((sum, l) => sum + l.qty * l.price, 0)}
+        isTable={!!selectedTable}
+        tableTotal={selectedTable ? tableAccountTotal : total}
+        tableSaveTotal={unsavedTotal}
         onChangeTable={() => { setCartOpen(false); setTablePickerOpen(true); }}
         onSaveTableOrder={selectedTable && unsavedLines.length ? saveTableItems : undefined}
         tableSaveBusy={confirming}
@@ -716,9 +738,6 @@ export default function SellScreen({ active, onBack }) {
 const styles = StyleSheet.create({
   searchButton: { borderRadius: BUTTON_RADIUS,  width: 44, height: 44,  backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   catalogToolbar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, backgroundColor: SCREEN_BACKGROUND, paddingBottom: 12 },
-  tableBar: { marginHorizontal: 16, minHeight: 52, borderRadius: 16, backgroundColor: '#FFF', borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5E5EA', paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 11 },
-  tableIcon: { width: 32, height: 32, borderRadius: 11, backgroundColor: '#F2F2F7', alignItems: 'center', justifyContent: 'center' },
-  tableBarText: { flex: 1 }, tableBarTitle: { fontSize: 15, fontWeight: '700', color: '#111' }, tableBarSubtitle: { fontSize: 12, color: '#8E8E93', marginTop: 1 },
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND, overflow: 'hidden' },
   center: {
     flex: 1,

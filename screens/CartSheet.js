@@ -1,4 +1,5 @@
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
+import { ACCENT_BLUE } from '../lib/colors';
 import CouponSheet from '../components/CouponSheet';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import ScreenHeader from '../components/ScreenHeader';
@@ -12,8 +13,9 @@ import {
   TouchableOpacity,
   Modal,
   Alert,
+  Pressable,
 } from 'react-native';
-import { X, Ticket, ChevronRight, Trash2, Monitor } from 'lucide-react-native';
+import { X, Ticket, ChevronRight, Trash2, ShoppingBag } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { fmtMoney } from '../lib/store';
 import { orderTotalSummary } from '../lib/orderTotal';
@@ -52,6 +54,7 @@ export default function CartSheet({
   canEdit,
   editor,
   tableName,
+  isTable = false,
   tableTotal,
   tableSaveTotal,
   onChangeTable,
@@ -84,12 +87,20 @@ export default function CartSheet({
       <View style={styles.container}>
         <ScreenHeader title={title ?? 'Pedido'} onClose={closeDetail} trailing={!readOnly && onClearCart && <TouchableOpacity onPress={clearCart} disabled={!lines.length} accessibilityRole="button" accessibilityLabel="Limpiar carrito" style={{ width: 44, height: 56, alignItems: 'center', justifyContent: 'center', opacity: lines.length ? 1 : 0.35 }}><Trash2 size={21} color="#111" /></TouchableOpacity>} />
 
-        {tableName ? <View style={styles.tableContext}>
-          <TouchableOpacity onPress={onChangeTable} activeOpacity={0.7} style={styles.tableContextPill} accessibilityRole="button" accessibilityLabel={`Cambiar mesa, ahora ${tableName}`}>
-            <Monitor size={16} color="#FFF" /><Text style={styles.tableContextName}>{tableName}</Text><ChevronRight size={15} color="#FFF" />
-          </TouchableOpacity>
-          <Text style={styles.tableContextTotal}>{fmtMoney(tableTotal || 0)}</Text>
-        </View> : null}
+        {tableName ? <Pressable onPress={onChangeTable} accessibilityRole="button"
+          accessibilityLabel={isTable ? `${tableName}, cuenta ${fmtMoney(tableTotal || 0)}. Cambiar mesa` : 'Venta directa, sin mesa. Elegir mesa'}
+          style={({ pressed }) => [styles.tableContext, pressed && styles.tableContextPressed]}>
+          <View style={[styles.tableBadge, isTable && styles.tableBadgeOn]}>
+            {isTable
+              ? <Text style={styles.tableBadgeText} numberOfLines={1} adjustsFontSizeToFit>{String(tableName).match(/\d+/)?.[0] ?? String(tableName).slice(0, 2).toUpperCase()}</Text>
+              : <ShoppingBag size={18} color="#111" />}
+          </View>
+          <View style={styles.tableContextText}>
+            <Text style={styles.tableContextName} numberOfLines={1}>{tableName}</Text>
+            <Text style={styles.tableContextDetail} numberOfLines={1}>{isTable ? `Cuenta ${fmtMoney(tableTotal || 0)}` : 'Sin mesa asignada'}</Text>
+          </View>
+          <Text style={styles.tableContextAction}>{isTable ? 'Cambiar' : 'Elegir mesa'}</Text>
+        </Pressable> : null}
 
 
         {readOnly && order ? (
@@ -244,9 +255,9 @@ export default function CartSheet({
               onPress={onCheckout}
               activeOpacity={0.7}
               accessibilityRole="button"
-              accessibilityLabel={`Continuar al cobro, ${fmtMoney(total)}`}
+              accessibilityLabel={isTable ? `Cobrar cuenta de ${tableName}, ${fmtMoney(tableTotal || 0)}` : `Continuar al cobro, ${fmtMoney(total)}`}
             >
-              <Text style={styles.payText}>Continuar · {fmtMoney(total)}</Text>
+              <Text style={styles.payText}>{isTable ? `Cobrar cuenta · ${fmtMoney(tableTotal || 0)}` : `Continuar · ${fmtMoney(total)}`}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.cancel}
@@ -273,10 +284,15 @@ export default function CartSheet({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND, paddingTop: 0 },
-  tableContext: { minHeight: 58, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: SCREEN_BACKGROUND },
-  tableContextPill: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 15, borderRadius: 999, backgroundColor: '#111' },
-  tableContextName: { color: '#FFF', fontSize: 15, fontWeight: '700' },
-  tableContextTotal: { color: '#111', fontSize: 18, fontWeight: '700' },
+  tableContext: { marginHorizontal: 16, marginTop: 12, minHeight: 60, borderRadius: 18, backgroundColor: '#FFF', paddingLeft: 10, paddingRight: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  tableContextPressed: { backgroundColor: '#EDEDEA' },
+  tableBadge: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F1F1EE', alignItems: 'center', justifyContent: 'center' },
+  tableBadgeOn: { backgroundColor: ACCENT_BLUE },
+  tableBadgeText: { color: '#FFF', fontSize: 15, fontWeight: '700', letterSpacing: -0.2, fontVariant: ['tabular-nums'], paddingHorizontal: 4 },
+  tableContextText: { flex: 1, minWidth: 0 },
+  tableContextName: { color: '#111', fontSize: 16, fontWeight: '600', letterSpacing: -0.3 },
+  tableContextDetail: { color: '#6E6E73', fontSize: 13, marginTop: 2, fontVariant: ['tabular-nums'] },
+  tableContextAction: { color: ACCENT_BLUE, fontSize: 15, fontWeight: '600' },
   saveTable: { borderRadius: BUTTON_RADIUS, height: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 8, backgroundColor: '#FFF', borderWidth: 1, borderColor: '#D8D8DD' },
   saveTableText: { color: '#111', fontSize: 15, fontWeight: '700' },
   disabled: { opacity: 0.55 },

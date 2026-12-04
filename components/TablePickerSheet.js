@@ -1,28 +1,59 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Check, ChevronRight, Monitor, X } from 'lucide-react-native';
+import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Check, ShoppingBag } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
+import ScreenHeader from './ScreenHeader';
 import { getMyStore, fmtMoney } from '../lib/store';
-import { getPosTableZones, getPosTables } from '../lib/pos';
+import { getPosTables } from '../lib/pos';
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
+import { ACCENT_BLUE } from '../lib/colors';
+import { BUTTON_RADIUS } from '../lib/buttonTheme';
+
+// Texto corto para el distintivo de la mesa: "Mesa 12" → "12", "Terraza" → "TE".
+const tableBadge = name => String(name || '').match(/\d+/)?.[0] ?? String(name || '?').slice(0, 2).toUpperCase();
+
+const elapsed = iso => {
+  if (!iso) return '';
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+  if (minutes < 1) return 'recién abierta';
+  if (minutes < 60) return `hace ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `hace ${hours} h ${rest} min` : `hace ${hours} h`;
+};
+
+const FREE_LABELS = { cleaning: 'En limpieza', reserved: 'Reservada' };
+
+function Row({ selected, onPress, badge, icon, title, subtitle, amount, last, accessibilityLabel }) {
+  return <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={accessibilityLabel}
+    style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+    <View style={[styles.badge, selected && styles.badgeSelected]}>
+      {icon || <Text style={[styles.badgeText, selected && styles.badgeTextSelected]} numberOfLines={1} adjustsFontSizeToFit>{badge}</Text>}
+    </View>
+    <View style={[styles.rowBody, !last && styles.rowDivider]}>
+      <View style={styles.rowText}>
+        <Text style={styles.rowTitle} numberOfLines={1}>{title}</Text>
+        {subtitle ? <Text style={styles.rowSubtitle} numberOfLines={1}>{subtitle}</Text> : null}
+      </View>
+      {amount != null ? <Text style={styles.amount}>{fmtMoney(amount)}</Text> : null}
+      <View style={styles.checkSlot}>{selected ? <Check size={20} color={ACCENT_BLUE} strokeWidth={2.5} /> : null}</View>
+    </View>
+  </Pressable>;
+}
 
 export default function TablePickerSheet({ visible, selectedTableId, onSelect, onClose }) {
-  const [tables, setTables] = useState([]);
-  const [zones, setZones] = useState([]);
-  const [zoneId, setZoneId] = useState('all');
-  const [loading, setLoading] = useState(false);
+  const [tables, setTables] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    setLoading(true); setError('');
+    setError('');
     try {
       const { branchIds } = await getMyStore();
-      const branchId = branchIds?.[0];
-      const [nextTables, nextZones] = await Promise.all([getPosTables(branchId), getPosTableZones(branchId)]);
-      setTables(nextTables); setZones(nextZones);
-      setZoneId(current => current !== 'all' && !nextZones.some(zone => zone.id === current) ? 'all' : current);
+      setTables(await getPosTables(branchIds?.[0]));
     } catch {
       setError('No se pudieron cargar las mesas.');
-    } finally { setLoading(false); }
+    }
   }, []);
 
   useEffect(() => {
@@ -30,61 +61,111 @@ export default function TablePickerSheet({ visible, selectedTableId, onSelect, o
     const task = setTimeout(() => load(), 0);
     return () => clearTimeout(task);
   }, [visible, load]);
-  const filtered = useMemo(() => zoneId === 'all' ? tables : tables.filter(table => table.zone_id === zoneId), [tables, zoneId]);
 
+  const refresh = async () => { setRefreshing(true); await load(); setRefreshing(false); };
+
+  const { open, free, openTotal } = useMemo(() => {
+    const list = tables || [];
+    const withOrders = list.filter(table => table.openOrders.length > 0);
+    return {
+      open: withOrders,
+      free: list.filter(table => table.openOrders.length === 0),
+      openTotal: withOrders.reduce((sum, table) => sum + table.total, 0),
+    };
+  }, [tables]);
+
+  // El padre decide si cierra: puede pedir confirmación sobre esta misma hoja.
   const choose = table => {
     Haptics.selectionAsync().catch(() => {});
     onSelect(table);
-    onClose();
   };
+
+  const summary = !tables ? ' '
+    : open.length ? `${open.length} ${open.length === 1 ? 'cuenta abierta' : 'cuentas abiertas'} · ${fmtMoney(openTotal)} por cobrar`
+    : tables.length ? 'Todas las mesas están libres' : ' ';
 
   return <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
     <View style={styles.container}>
-      <View style={styles.header}>
-        <View><Text style={styles.title}>Seleccionar mesa</Text><Text style={styles.subtitle}>Cambia de mesa cuando quieras</Text></View>
-        <Pressable onPress={onClose} hitSlop={10} style={styles.close} accessibilityRole="button" accessibilityLabel="Cerrar selector de mesas"><X size={22} color="#1C1C1E" /></Pressable>
-      </View>
-      <Pressable style={[styles.direct, !selectedTableId && styles.directActive]} onPress={() => choose(null)} accessibilityRole="button" accessibilityState={{ selected: !selectedTableId }}>
-        <View><Text style={styles.rowTitle}>Venta directa</Text><Text style={styles.rowSubtitle}>Sin asignar a una mesa</Text></View>
-        {!selectedTableId ? <Check size={20} color="#111" /> : <ChevronRight size={19} color="#8E8E93" />}
-      </Pressable>
-      {!!zones.length && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-        {[{ id: 'all', name: 'Todas' }, ...zones].map(zone => <Pressable key={zone.id} onPress={() => setZoneId(zone.id)} style={[styles.filter, zoneId === zone.id && styles.filterOn]} accessibilityRole="tab" accessibilityState={{ selected: zoneId === zone.id }}>
-          <Text style={[styles.filterText, zoneId === zone.id && styles.filterTextOn]}>{zone.name}</Text>
-        </Pressable>)}
-      </ScrollView>}
-      {loading ? <View style={styles.center}><ActivityIndicator color="#111" /></View> : error ? <Pressable onPress={load} style={styles.center}><Text style={styles.error}>{error} Toca para reintentar.</Text></Pressable> :
-        <ScrollView style={styles.list} contentContainerStyle={filtered.length ? undefined : styles.center}>
-          {filtered.map(table => {
-            const occupied = table.openOrders.length > 0;
-            const selected = table.id === selectedTableId;
-            const statusLabel = occupied ? `${table.openOrders.length} pedido${table.openOrders.length === 1 ? '' : 's'} abierto${table.openOrders.length === 1 ? '' : 's'}`
-              : table.status === 'cleaning' ? 'En limpieza' : table.status === 'reserved' ? 'Reservada' : 'Disponible';
-            const statusColor = occupied ? '#FF453A' : table.status === 'cleaning' ? '#8E8E93' : table.status === 'reserved' ? '#FF9F0A' : '#30C77A';
-            return <Pressable key={table.id} onPress={() => choose(table)} style={[styles.row, selected && styles.rowSelected]} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`${table.name}${occupied ? `, cuenta ${fmtMoney(table.total)}` : ', disponible'}`}>
-              <View style={styles.rowLeft}><View style={[styles.status, { backgroundColor: statusColor }]} /><View><Text style={[styles.rowTitle, selected && styles.selectedText]}>{table.name}</Text><Text style={styles.rowSubtitle}>{statusLabel}</Text></View></View>
-              <View style={styles.rowRight}>{occupied && <Text style={[styles.total, selected && styles.selectedText]}>{fmtMoney(table.total)}</Text>}{selected ? <Check size={20} color="#111" /> : <ChevronRight size={18} color="#C7C7CC" />}</View>
-            </Pressable>;
-          })}
-          {!filtered.length && <View style={styles.empty}><Monitor size={24} color="#9A9AA0" /><Text style={styles.emptyTitle}>No hay mesas configuradas</Text><Text style={styles.rowSubtitle}>Puedes continuar con una venta directa.</Text></View>}
-        </ScrollView>}
+      <ScreenHeader title="Elegir mesa" onClose={onClose} />
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
+        <Text style={styles.summary} accessibilityLiveRegion="polite">{summary}</Text>
+
+        <View style={styles.group}>
+          <Row selected={!selectedTableId} onPress={() => choose(null)} last
+            icon={<ShoppingBag size={18} color={!selectedTableId ? '#fff' : '#111'} />}
+            title="Venta directa" subtitle="Cobrar sin asignar una mesa"
+            accessibilityLabel="Venta directa, sin asignar una mesa" />
+        </View>
+
+        {error ? <View style={styles.message}>
+          <Text style={styles.error}>{error}</Text>
+          <Pressable onPress={load} accessibilityRole="button" style={({ pressed }) => [styles.retry, pressed && styles.retryPressed]}>
+            <Text style={styles.retryText}>Reintentar</Text>
+          </Pressable>
+        </View> : !tables ? <View style={styles.group}>
+          {[0, 1, 2].map(index => <View key={index} style={styles.row} accessibilityElementsHidden>
+            <View style={styles.badge} /><View style={[styles.rowBody, index < 2 && styles.rowDivider]}><View style={styles.skeletonLine} /></View>
+          </View>)}
+        </View> : <>
+          {open.length > 0 && <>
+            <Text style={styles.section}>Con cuenta abierta</Text>
+            <View style={styles.group}>
+              {open.map((table, index) => {
+                const orders = table.openOrders.length;
+                const detail = `${orders} ${orders === 1 ? 'pedido' : 'pedidos'}${table.openedAt ? ` · ${elapsed(table.openedAt)}` : ''}`;
+                return <Row key={table.id} selected={table.id === selectedTableId} onPress={() => choose(table)} last={index === open.length - 1}
+                  badge={tableBadge(table.name)} title={table.name} subtitle={detail} amount={table.total}
+                  accessibilityLabel={`${table.name}, ${detail}, ${fmtMoney(table.total)} por cobrar`} />;
+              })}
+            </View>
+          </>}
+          {free.length > 0 && <>
+            <Text style={styles.section}>Libres</Text>
+            <View style={styles.group}>
+              {free.map((table, index) => {
+                const detail = FREE_LABELS[table.status] || 'Disponible';
+                return <Row key={table.id} selected={table.id === selectedTableId} onPress={() => choose(table)} last={index === free.length - 1}
+                  badge={tableBadge(table.name)} title={table.name} subtitle={detail}
+                  accessibilityLabel={`${table.name}, ${detail}`} />;
+              })}
+            </View>
+          </>}
+          {tables.length === 0 && <View style={styles.message}>
+            <Text style={styles.emptyTitle}>No hay mesas configuradas</Text>
+            <Text style={styles.emptyText}>Créalas en el POS web. Mientras tanto, puedes seguir con una venta directa.</Text>
+          </View>}
+        </>}
+      </ScrollView>
     </View>
   </Modal>;
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F7F7F8' },
-  header: { minHeight: 86, paddingHorizontal: 22, paddingTop: 14, paddingBottom: 14, backgroundColor: '#FFF', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#E5E5EA', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { color: '#111114', fontSize: 22, fontWeight: '700', letterSpacing: -0.35 },
-  subtitle: { color: '#8E8E93', fontSize: 13, marginTop: 3 },
-  close: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#F2F2F7', alignItems: 'center', justifyContent: 'center' },
-  direct: { paddingHorizontal: 22, paddingVertical: 17, backgroundColor: '#FFF', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#E5E5EA', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  directActive: { backgroundColor: '#F2F2F7' },
-  filters: { gap: 8, paddingHorizontal: 18, paddingVertical: 13, backgroundColor: '#FFF', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#E5E5EA' },
-  filter: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, backgroundColor: '#F2F2F7' },
-  filterOn: { backgroundColor: '#111' }, filterText: { color: '#53535A', fontSize: 14, fontWeight: '600' }, filterTextOn: { color: '#FFF' },
-  list: { flex: 1 }, row: { minHeight: 72, paddingHorizontal: 22, paddingVertical: 13, backgroundColor: '#FFF', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#E5E5EA', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  rowSelected: { backgroundColor: '#F2F2F7' }, rowLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 }, rowRight: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  status: { width: 9, height: 9, borderRadius: 5 }, rowTitle: { color: '#25252A', fontSize: 17, fontWeight: '600' }, selectedText: { color: '#111', fontWeight: '700' }, rowSubtitle: { color: '#8E8E93', fontSize: 13, marginTop: 3 }, total: { color: '#C62828', backgroundColor: '#FFE8E7', overflow: 'hidden', borderRadius: 9, paddingHorizontal: 9, paddingVertical: 5, fontSize: 14, fontWeight: '700' },
-  center: { flex: 1, minHeight: 160, justifyContent: 'center', alignItems: 'center', padding: 24 }, error: { color: '#C62828', fontSize: 15, textAlign: 'center' }, empty: { alignItems: 'center', gap: 8 }, emptyTitle: { marginTop: 5, color: '#45454B', fontSize: 16, fontWeight: '650' },
+  container: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
+  content: { paddingHorizontal: 16, paddingBottom: 40 },
+  summary: { color: '#6E6E73', fontSize: 14, lineHeight: 19, marginTop: 14, marginBottom: 14, marginHorizontal: 4, fontVariant: ['tabular-nums'] },
+  section: { color: '#6E6E73', fontSize: 13, fontWeight: '600', letterSpacing: 0.2, textTransform: 'uppercase', marginTop: 26, marginBottom: 8, marginHorizontal: 4 },
+  group: { backgroundColor: '#fff', borderRadius: 18, overflow: 'hidden' },
+  row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingLeft: 14, backgroundColor: '#fff' },
+  rowPressed: { backgroundColor: '#EDEDEA' },
+  badge: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F1F1EE', alignItems: 'center', justifyContent: 'center' },
+  badgeSelected: { backgroundColor: ACCENT_BLUE },
+  badgeText: { color: '#111', fontSize: 15, fontWeight: '700', letterSpacing: -0.2, fontVariant: ['tabular-nums'], paddingHorizontal: 4 },
+  badgeTextSelected: { color: '#fff' },
+  rowBody: { flex: 1, minHeight: 64, flexDirection: 'row', alignItems: 'center', marginLeft: 12, paddingRight: 8, gap: 10 },
+  rowDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E2E2DE' },
+  rowText: { flex: 1, minWidth: 0, paddingVertical: 11 },
+  rowTitle: { color: '#111', fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
+  rowSubtitle: { color: '#6E6E73', fontSize: 14, marginTop: 2 },
+  amount: { color: '#111', fontSize: 17, fontWeight: '600', letterSpacing: -0.3, fontVariant: ['tabular-nums'] },
+  checkSlot: { width: 24, alignItems: 'center' },
+  skeletonLine: { flex: 1, height: 14, marginRight: 80, borderRadius: 7, backgroundColor: '#EFEFEC' },
+  message: { alignItems: 'center', paddingVertical: 36, paddingHorizontal: 24, gap: 10 },
+  error: { color: '#C62828', fontSize: 15, textAlign: 'center' },
+  retry: { minHeight: 44, paddingHorizontal: 20, borderRadius: BUTTON_RADIUS, backgroundColor: '#111', justifyContent: 'center' },
+  retryPressed: { opacity: 0.7 },
+  retryText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  emptyTitle: { color: '#111', fontSize: 17, fontWeight: '600' },
+  emptyText: { color: '#6E6E73', fontSize: 14, lineHeight: 20, textAlign: 'center' },
 });
