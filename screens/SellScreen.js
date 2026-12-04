@@ -461,7 +461,7 @@ export default function SellScreen({ active, onBack }) {
     <PosProductCard product={product} inCart={qtyByProduct[product.id] || 0} onAdd={addOrOpen} onOpen={openProductDetail} />
   ), [qtyByProduct, addOrOpen, openProductDetail]);
 
-  const charge = async () => {
+  const charge = async ({ tip = 0 } = {}) => {
     // La cuenta de mesa siempre es consumo en local; la venta directa exige elegir despacho.
     if (!lines.length || (!selectedTable && !dispatch) || actionLock.current) return;
     actionLock.current = true;
@@ -488,8 +488,8 @@ export default function SellScreen({ active, onBack }) {
         }
         if (!openOrders.length) throw new Error('La cuenta de esta mesa ya no tiene pedidos abiertos.');
         const tableTotal = openOrders.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
-        await payOpenPosTableOrders(openOrders, method);
-        order = { id: openOrders[0].id, order_number: openOrders[0].order_number, total: tableTotal };
+        await payOpenPosTableOrders(openOrders, method, tip);
+        order = { id: openOrders[0].id, order_number: openOrders[0].order_number, total: tableTotal, tip };
         setTableOrders([]);
         setSelectedTable(null);
         setDraftTable(null);
@@ -506,6 +506,7 @@ export default function SellScreen({ active, onBack }) {
         id: order.id, pedido: String(order.order_number || order.id.slice(0, 6)),
         total: String(order.total), method: METHOD_LABELS[method],
         canal: saleChannel(selectedTable ? 'local' : dispatch),
+        propina: String(order.tip || 0),
       } });
     } catch (err) {
       setError(err.message || 'Error al cobrar.');
@@ -569,6 +570,7 @@ export default function SellScreen({ active, onBack }) {
         couponMinTotal={coupon?.min_total || 0}
         hideCoupon={!!selectedTable}
         hideDispatch={!!selectedTable}
+        tipEnabled={!!selectedTable}
         dispatch={selectedTable ? 'local' : dispatch}
         onDispatch={setDispatch}
         onApplyCoupon={applyCoupon}

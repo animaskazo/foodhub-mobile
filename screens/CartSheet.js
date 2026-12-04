@@ -21,6 +21,7 @@ import { fmtMoney } from '../lib/store';
 import { orderTotalSummary } from '../lib/orderTotal';
 import { formatOrderDate } from '../lib/orderDate';
 import OrderDetail from '../components/OrderDetail';
+import { orderTip } from '../lib/tips';
 import OrderStatusSheet from '../components/OrderStatusSheet';
 import OrderPaymentSheet from '../components/OrderPaymentSheet';
 import { OrderStatusNotice } from '../components/OrderExperience';
@@ -207,6 +208,10 @@ export default function CartSheet({
               <Text style={styles.pinnedGrandLabel}>Total del pedido</Text>
               <Text style={styles.pinnedGrandValue}>{fmtMoney(order.total)}</Text>
             </View>
+            {orderTip(order) > 0 && <View style={[styles.pinnedRow, styles.pinnedGrandRow]}>
+              <Text style={styles.pinnedLabel}>Propina (no incluida en el total)</Text>
+              <Text style={styles.pinnedValue}>{fmtMoney(orderTip(order))}</Text>
+            </View>}
             {orderSummary.deliveryLabel === 'Delivery' && <View style={[styles.pinnedRow, styles.pinnedGrandRow]}>
               <Text style={styles.pinnedLabel}>Delivery</Text>
               <Text style={styles.pinnedValue}>{fmtMoney(orderSummary.deliveryFee)}</Text>

@@ -77,7 +77,7 @@ export default function SaleReceiptScreen({ order, method, channel = 'pickup', o
     <View collapsable={false} style={s.viewport}>
     <ScrollView style={StyleSheet.absoluteFill} contentInsetAdjustmentBehavior="never"
       automaticallyAdjustContentInsets={false} removeClippedSubviews={false} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={s.content}>
-      <View style={s.confirmation}><CircleCheck size={44} color="#389E16" /><Text accessibilityRole="header" style={s.confirmTitle}>Venta confirmada</Text><Text style={s.total}>{fmtMoney(order.total)}</Text><Text style={s.meta}>Pedido {order.order_number || order.id.slice(0, 6)} pagado con {method}</Text></View>
+      <View style={s.confirmation}><CircleCheck size={44} color="#389E16" /><Text accessibilityRole="header" style={s.confirmTitle}>Venta confirmada</Text><Text style={s.total}>{fmtMoney(order.total + (order.tip || 0))}</Text><Text style={s.meta}>Pedido {order.order_number || order.id.slice(0, 6)} pagado con {method}</Text>{order.tip > 0 ? <Text style={s.meta}>Incluye {fmtMoney(order.tip)} de propina</Text> : null}</View>
       <View style={s.card}>
         <Text style={s.formTitle}>Ingresa los datos del cliente</Text>
         {visibleFields.map(([key, label, keyboardType, autoComplete], index) => <View key={key} style={s.field}><TextInput

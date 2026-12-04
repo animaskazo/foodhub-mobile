@@ -2,7 +2,7 @@ import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import CouponSheet from '../components/CouponSheet';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import ScreenHeader from '../components/ScreenHeader';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -11,12 +11,14 @@ import {
   ActivityIndicator,
   ScrollView,
   Keyboard,
+  TextInput,
 } from 'react-native';
 import { ACCENT_BLUE } from '../lib/colors';
 import { ShoppingBag, Store, Truck, Banknote, CreditCard, Landmark, Check, Ticket, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fmtMoney } from '../lib/store';
+import { suggestedTip } from '../lib/tips';
 
 const DISPATCH = [
   { id: 'pickup', label: 'Retiro', Icon: ShoppingBag },
@@ -59,6 +61,37 @@ function ChoiceGroup({ title, options, selected, onSelect, busy }) {
   </View>;
 }
 
+// Propina de la cuenta de mesa: 10% sugerido y preseleccionado; se puede
+// quitar o cambiar por otro monto. Un toque elige, como el medio de pago.
+function TipGroup({ mode, onMode, suggested, custom, onCustom, busy, inputRef, error }) {
+  const options = [
+    { id: 'none', label: 'Sin propina', detail: fmtMoney(0) },
+    { id: 'suggested', label: '10%', detail: fmtMoney(suggested) },
+    { id: 'custom', label: 'Otro monto', detail: mode === 'custom' && custom ? fmtMoney(Number(custom)) : 'Ingresar' },
+  ];
+  return <View style={{ marginBottom: 20 }}>
+    <Text style={styles.section}>Propina</Text>
+    <View style={styles.methods}>
+      {options.map(({ id, label, detail }) => {
+        const active = mode === id;
+        return <TouchableOpacity key={id} onPress={() => onMode(id)} disabled={busy} hitSlop={4} activeOpacity={0.7}
+          accessibilityRole="radio" accessibilityState={{ checked: active }} accessibilityLabel={`${label}, ${detail}`}
+          style={[styles.method, styles.tipOption, active && styles.methodActive]}>
+          <Text style={[styles.tipLabel, active && styles.methodTextActive]}>{label}</Text>
+          <Text style={[styles.tipDetail, active && styles.tipDetailActive]}>{detail}</Text>
+        </TouchableOpacity>;
+      })}
+    </View>
+    {mode === 'custom' && <View style={styles.tipInputRow}>
+      <Text style={styles.tipCurrency}>$</Text>
+      <TextInput ref={inputRef} value={custom} onChangeText={text => onCustom(text.replace(/\D/g, '').slice(0, 7))}
+        placeholder="0" placeholderTextColor="#A1A1A6" keyboardType="number-pad" returnKeyType="done" autoFocus
+        editable={!busy} style={styles.tipInput} accessibilityLabel="Monto de la propina" />
+    </View>}
+    {error ? <Text style={styles.tipError} accessibilityLiveRegion="polite">{error}</Text> : null}
+  </View>;
+}
+
 const METHODS = [
   { id: 'cash', label: 'Efectivo', Icon: Banknote },
   { id: 'card', label: 'Tarjeta', Icon: CreditCard },
@@ -86,6 +119,8 @@ export default function CheckoutScreen({
   hideCoupon = false,
   hideDispatch = false,
   totalOverride,
+  // Solo cuentas de mesa: ofrece propina y la entrega en onConfirm({ tip }).
+  tipEnabled = false,
   error = '',
   dispatch,
   onDispatch,
@@ -93,11 +128,27 @@ export default function CheckoutScreen({
   const [couponOpen, setCouponOpen] = useState(false);
   const insets = useSafeAreaInsets();
   const busy = confirming;
-  const paymentDisabled = busy || !dispatch || !method || (!!couponCode && discount <= 0);
   const linesTotal = lines.reduce((acc, l) => acc + l.price * l.qty, 0);
   const total = totalOverride ?? Math.max(0, linesTotal - Math.round(Number(discount) || 0));
   const count = lines.reduce((acc, l) => acc + l.qty, 0);
+  const [tipMode, setTipMode] = useState('suggested');
+  const [customTip, setCustomTip] = useState('');
+  const tipInput = useRef(null);
+  const suggested = suggestedTip(total);
+  const tip = !tipEnabled ? 0 : tipMode === 'suggested' ? suggested : tipMode === 'custom' ? Number(customTip) || 0 : 0;
+  // Evita errores de tipeo: la propina no puede superar el consumo.
+  const tipError = tipEnabled && tipMode === 'custom' && tip > total ? 'La propina no puede superar el consumo.' : '';
+  const charged = total + tip;
 
+
+  const paymentDisabled = busy || !dispatch || !method || (!!couponCode && discount <= 0) || !!tipError;
+
+  const handleTipMode = (id) => {
+    if (id === tipMode) { if (id === 'custom') tipInput.current?.focus(); return; }
+    Haptics.selectionAsync().catch(() => {});
+    if (id !== 'custom') Keyboard.dismiss();
+    setTipMode(id);
+  };
 
   const handleDispatch = (id) => {
     if (id === dispatch) return;
@@ -115,7 +166,7 @@ export default function CheckoutScreen({
     if (paymentDisabled) return;
     Keyboard.dismiss();
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    onConfirm();
+    onConfirm({ tip });
   };
 
   return (
@@ -135,9 +186,9 @@ export default function CheckoutScreen({
       <View style={styles.hero}>
         <Text style={styles.heroLabel}>Total a cobrar</Text>
         {discount > 0 && <Text style={styles.originalTotal}>{fmtMoney(linesTotal)}</Text>}
-        <Text style={styles.heroTotal}>{fmtMoney(total)}</Text>
+        <Text style={styles.heroTotal}>{fmtMoney(charged)}</Text>
         <Text style={styles.heroSub}>
-          {count} {count === 1 ? 'producto' : 'productos'}
+          {count} {count === 1 ? 'producto' : 'productos'}{tip > 0 ? ` · Consumo ${fmtMoney(total)} + propina ${fmtMoney(tip)}` : ''}
         </Text>
       </View>
 
@@ -155,6 +206,8 @@ export default function CheckoutScreen({
       </View> : null}
 
       {!hideDispatch && <ChoiceGroup title="Tipo de despacho" options={DISPATCH} selected={dispatch} onSelect={handleDispatch} busy={busy} />}
+      {tipEnabled && <TipGroup mode={tipMode} onMode={handleTipMode} suggested={suggested} custom={customTip}
+        onCustom={setCustomTip} busy={busy} inputRef={tipInput} error={tipError} />}
       <ChoiceGroup title="Medio de pago" options={METHODS} selected={method} onSelect={handleMethod} busy={busy} />
       </ScrollView>
 
@@ -172,12 +225,12 @@ export default function CheckoutScreen({
         disabled={paymentDisabled}
         accessibilityState={{ disabled: paymentDisabled, busy: confirming }}
         accessibilityRole="button"
-        accessibilityLabel={`Confirmar pago de ${fmtMoney(total)}`}
+        accessibilityLabel={`Confirmar pago de ${fmtMoney(charged)}`}
       >
         {confirming ? (
           <ActivityIndicator color="#fff" />
         ) : (
-          <Text style={styles.payText}>Confirmar pago · {fmtMoney(total)}</Text>
+          <Text style={styles.payText}>Confirmar pago · {fmtMoney(charged)}</Text>
         )}
       </TouchableOpacity>
       </View>
@@ -300,6 +353,14 @@ const styles = StyleSheet.create({
   checkActive: { backgroundColor: '#fff' },
   methodText: { fontSize: 12, fontWeight: '700', color: '#000' },
   methodTextActive: { color: '#fff' },
+  tipOption: { paddingVertical: 16, gap: 4 },
+  tipLabel: { fontSize: 15, fontWeight: '700', color: '#000' },
+  tipDetail: { fontSize: 13, color: '#6E6E73', fontVariant: ['tabular-nums'] },
+  tipDetailActive: { color: 'rgba(255, 255, 255, 0.85)' },
+  tipInputRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, minHeight: 52, borderRadius: 16, backgroundColor: '#fff', paddingHorizontal: 16 },
+  tipCurrency: { fontSize: 20, fontWeight: '600', color: '#111' },
+  tipInput: { flex: 1, minHeight: 52, fontSize: 20, fontWeight: '600', color: '#111', padding: 0, fontVariant: ['tabular-nums'] },
+  tipError: { fontSize: 13, lineHeight: 18, color: '#B42318', marginTop: 8 },
   // Acción primaria flotante en jerarquía (§12): sombra que la
   // separa del contenido; háptico al confirmar (§13).
   pay: { borderRadius: BUTTON_RADIUS,
