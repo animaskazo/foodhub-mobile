@@ -76,6 +76,56 @@ export default function CartSheet({
     { text: 'Limpiar', style: 'destructive', onPress: async () => { try { await onClearCart?.(); } catch { Alert.alert('No se pudo guardar el cambio', 'Revisa el carrito antes de continuar.'); } } },
   ]);
 
+  // Una fila de producto; qty es la parte que se muestra (nueva o ya enviada).
+  const renderLine = (l, qty, { last, editable, fresh = false, keySuffix = '' }) => (
+              <View
+                key={l.id + keySuffix}
+                style={[styles.row, last && styles.rowLast]}
+              >
+                {fresh ? <View style={styles.newBar} /> : null}
+                {l.image ? (
+                  <Image source={{ uri: l.image }} style={styles.thumb} />
+                ) : (
+                  <View style={[styles.thumb, styles.thumbFallback]}>
+                    <Text style={styles.thumbText}>
+                      {(l.name || '?').charAt(0).toUpperCase()}
+                    </Text>
+                  </View>
+                )}
+                <View style={styles.lineInfo}>
+                  <Text style={styles.lineName} numberOfLines={2}>
+                    {l.name}
+                  </Text>
+                  <ProductSelectionSummary line={l} />
+                  <Text style={styles.lineUnit}>
+                    {fmtMoney(l.price * qty)}
+                  </Text>
+                  {editable && onEdit && canEdit?.(l) ? <TouchableOpacity style={styles.edit} onPress={() => onEdit(l)} accessibilityRole="button" accessibilityLabel={`Editar ${l.name}`}>
+                    <Text style={styles.editText}>Editar</Text>
+                  </TouchableOpacity> : null}
+                </View>
+                {!editable ? (
+                  <Text style={styles.qtyStatic}>{qty} u.</Text>
+                ) : (
+                  <View style={styles.stepper}>
+                    <TouchableOpacity
+                      onPress={() => onChangeQty(l.id, -1)}
+                      style={styles.step}
+                    >
+                      <Text style={styles.stepText}>−</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.lineQty}>{qty}</Text>
+                    <TouchableOpacity
+                      onPress={() => onChangeQty(l.id, 1)}
+                      style={styles.step}
+                    >
+                      <Text style={styles.stepText}>+</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+  );
+
   return (
     <Modal
       visible={visible}
@@ -127,53 +177,24 @@ export default function CartSheet({
             {lines.length === 0 && (
               <Text style={styles.empty}>El pedido está vacío.</Text>
             )}
-            {lines.map((l, i) => (
-              <View
-                key={l.id}
-                style={[styles.row, i === lines.length - 1 && styles.rowLast]}
-              >
-                {l.image ? (
-                  <Image source={{ uri: l.image }} style={styles.thumb} />
-                ) : (
-                  <View style={[styles.thumb, styles.thumbFallback]}>
-                    <Text style={styles.thumbText}>
-                      {(l.name || '?').charAt(0).toUpperCase()}
-                    </Text>
-                  </View>
-                )}
-                <View style={styles.lineInfo}>
-                  <Text style={styles.lineName} numberOfLines={2}>
-                    {l.name}
-                  </Text>
-                  <ProductSelectionSummary line={l} />
-                  <Text style={styles.lineUnit}>
-                    {fmtMoney(l.price * l.qty)}
-                  </Text>
-                  {!readOnly && onEdit && canEdit?.(l) ? <TouchableOpacity style={styles.edit} onPress={() => onEdit(l)} accessibilityRole="button" accessibilityLabel={`Editar ${l.name}`}>
-                    <Text style={styles.editText}>Editar</Text>
-                  </TouchableOpacity> : null}
-                </View>
-                {readOnly ? (
-                  <Text style={styles.qtyStatic}>{l.qty} u.</Text>
-                ) : (
-                  <View style={styles.stepper}>
-                    <TouchableOpacity
-                      onPress={() => onChangeQty(l.id, -1)}
-                      style={styles.step}
-                    >
-                      <Text style={styles.stepText}>−</Text>
-                    </TouchableOpacity>
-                    <Text style={styles.lineQty}>{l.qty}</Text>
-                    <TouchableOpacity
-                      onPress={() => onChangeQty(l.id, 1)}
-                      style={styles.step}
-                    >
-                      <Text style={styles.stepText}>+</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
-            ))}
+            {(() => {
+              // En una mesa se separa lo que aún no se envía a cocina de lo ya enviado.
+              if (!isTable || readOnly) return lines.map((l, i) => renderLine(l, l.qty, { last: i === lines.length - 1, editable: !readOnly }));
+              const fresh = lines.map(line => ({ line, qty: line.qty - (line.savedQty || 0) })).filter(entry => entry.qty > 0);
+              const sent = lines.map(line => ({ line, qty: Math.min(line.qty, line.savedQty || 0) })).filter(entry => entry.qty > 0);
+              const units = entries => entries.reduce((sum, entry) => sum + entry.qty, 0);
+              return <>
+                {fresh.length > 0 && <View style={styles.subhead} accessibilityRole="header">
+                  <View style={styles.newDot} />
+                  <Text style={[styles.subheadText, styles.subheadNew]}>Por enviar a cocina · {units(fresh)}</Text>
+                </View>}
+                {fresh.map((entry, i) => renderLine(entry.line, entry.qty, { last: i === fresh.length - 1, editable: true, fresh: true }))}
+                {sent.length > 0 && <View style={[styles.subhead, fresh.length > 0 && styles.subheadDivider]} accessibilityRole="header">
+                  <Text style={styles.subheadText}>En cocina · {units(sent)}</Text>
+                </View>}
+                {sent.map((entry, i) => renderLine(entry.line, entry.qty, { last: i === sent.length - 1, editable: false, keySuffix: ':sent' }))}
+              </>;
+            })()}
         </ScrollView>
         </View>
         </View>
@@ -377,6 +398,12 @@ const styles = StyleSheet.create({
   stepText: { fontSize: 17, fontWeight: '700', color: '#000' },
   lineQty: { fontSize: 15, fontWeight: '700', minWidth: 24, textAlign: 'center' },
   qtyStatic: { fontSize: 13, fontWeight: '600', color: '#8E8E93' },
+  subhead: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingTop: 16, paddingBottom: 2, paddingRight: 14 },
+  subheadDivider: { marginTop: 4, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E5E5EA' },
+  subheadText: { fontSize: 13, fontWeight: '600', color: '#6E6E73', letterSpacing: 0.2, textTransform: 'uppercase', fontVariant: ['tabular-nums'] },
+  subheadNew: { color: ACCENT_BLUE },
+  newDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: ACCENT_BLUE },
+  newBar: { position: 'absolute', left: -14, top: 18, bottom: 18, width: 3, borderTopRightRadius: 2, borderBottomRightRadius: 2, backgroundColor: ACCENT_BLUE },
   // Bloque inferior fijo: resumen con presencia + acciones.
   checkout: {
     paddingHorizontal: 16,
