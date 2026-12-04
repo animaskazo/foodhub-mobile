@@ -116,12 +116,14 @@ export default function CartSheet({
         <>
         {/* Título fijo: los productos se desplazan debajo. */}
         <Text style={[styles.section, styles.sectionFixed]} accessibilityRole="header">Productos</Text>
+        {/* La tarjeta es el marco fijo y recorta el scroll: las esquinas
+            redondeadas se mantienen mientras los productos se desplazan. */}
+        <View style={styles.listFrame}>
+        <View style={[styles.group, styles.groupFrame]}>
         <ScrollView
-          style={styles.body}
-          contentContainerStyle={[styles.bodyContent, styles.bodyContentUnderTitle]}
+          style={styles.groupScroll}
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.group}>
             {lines.length === 0 && (
               <Text style={styles.empty}>El pedido está vacío.</Text>
             )}
@@ -172,9 +174,9 @@ export default function CartSheet({
                 )}
               </View>
             ))}
-          </View>
-
         </ScrollView>
+        </View>
+        </View>
         </>
         )}
 
@@ -323,8 +325,10 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 13, color: '#8E8E93', paddingHorizontal: 20, marginTop: 2 },
   body: { flex: 1 },
   bodyContent: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
-  bodyContentUnderTitle: { paddingTop: 0 },
-  sectionFixed: { marginHorizontal: 20, marginTop: 16 },
+  sectionFixed: { marginLeft: 20, marginRight: 20, marginTop: 16 },
+  listFrame: { flex: 1, paddingHorizontal: 16, paddingBottom: 16 },
+  groupFrame: { flexShrink: 1, marginBottom: 0 },
+  groupScroll: { flexGrow: 0 },
   section: {
     fontSize: 15,
     fontWeight: '700',

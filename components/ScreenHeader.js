@@ -4,7 +4,7 @@ import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { ChevronDown, ChevronLeft, X } from 'lucide-react-native';
 
 // Equal side slots keep the title centered independently of the available actions.
-export default function ScreenHeader({ title, subtitle, onTitlePress, titleAccessibilityLabel, action, actionWidth = 44, leading, onBack, onClose, backDisabled = false, closeDisabled = false, style, trailing, variant = 'navigation' }) {
+export default function ScreenHeader({ title, titleIcon, subtitle, onTitlePress, titleAccessibilityLabel, action, actionWidth = 44, leading, onBack, onClose, backDisabled = false, closeDisabled = false, style, trailing, variant = 'navigation' }) {
   const sheet = variant === 'sheet' || !!onClose;
   return <View style={[styles.header, style]}>
     <View style={[styles.titleRow, sheet && styles.sheetRow]}>
@@ -19,6 +19,7 @@ export default function ScreenHeader({ title, subtitle, onTitlePress, titleAcces
         ? <Pressable onPress={onTitlePress} hitSlop={6} accessibilityRole="button" accessibilityLabel={titleAccessibilityLabel}
             style={({ pressed }) => [styles.titleButton, pressed && styles.pressed]}>
             <View style={styles.titleLine}>
+              {titleIcon}
               <Text style={[styles.title, styles.titleFlexible]} numberOfLines={1}>{title}</Text>
               <ChevronDown size={16} color="#737373" strokeWidth={2.5} />
             </View>
@@ -47,7 +48,7 @@ const styles = StyleSheet.create({
   sheetClose: { borderRadius: BUTTON_RADIUS,  width: 56, minHeight: 56 },
   pressed: { opacity: 0.5 },
   titleButton: { flex: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: 3 },
-  titleLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, maxWidth: '100%' },
+  titleLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: '100%' },
   titleFlexible: { flex: 0, flexShrink: 1 },
   subtitle: { fontSize: 12, lineHeight: 16, color: '#737373', fontVariant: ['tabular-nums'] },
 });

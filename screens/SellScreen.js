@@ -18,7 +18,7 @@ import {
   Keyboard,
   Alert,
 } from 'react-native';
-import { Search, X } from 'lucide-react-native';
+import { Search, X, ShoppingBag, UtensilsCrossed } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import PosProductCard from '../components/PosProductCard';
 import PosCatalogPage from '../components/PosCatalogPage';
@@ -564,6 +564,7 @@ export default function SellScreen({ active, onBack }) {
       <View style={styles.catalogToolbar}
         onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
           <ScreenHeader onBack={leavePos} title={selectedTable?.name || 'Venta directa'}
+            titleIcon={selectedTable ? <UtensilsCrossed size={16} color="#292929" /> : <ShoppingBag size={16} color="#292929" />}
             subtitle={!selectedTable ? 'Sin mesa'
               : tableLoading ? 'Abriendo cuenta…'
               : tableOrders.length ? `${fmtMoney(tableAccountTotal)} · ${tableOrders.length} ${tableOrders.length === 1 ? 'pedido' : 'pedidos'}`

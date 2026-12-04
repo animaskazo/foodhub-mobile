@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Check } from 'lucide-react-native';
+import { Check, ShoppingBag, UtensilsCrossed } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import ScreenHeader from './ScreenHeader';
 import { getMyStore, fmtMoney } from '../lib/store';
@@ -21,9 +21,10 @@ const elapsed = iso => {
 
 const FREE_LABELS = { cleaning: 'En limpieza', reserved: 'Reservada' };
 
-function Row({ selected, onPress, title, subtitle, amount, last, accessibilityLabel }) {
+function Row({ selected, onPress, Icon, title, subtitle, amount, last, accessibilityLabel }) {
   return <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={accessibilityLabel}
     style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+    <View style={styles.iconSlot}><Icon size={20} color={selected ? ACCENT_BLUE : '#737373'} /></View>
     <View style={[styles.rowBody, !last && styles.rowDivider]}>
       <View style={styles.rowText}>
         <Text style={styles.rowTitle} numberOfLines={1}>{title}</Text>
@@ -86,7 +87,7 @@ export default function TablePickerSheet({ visible, selectedTableId, onSelect, o
         <Text style={styles.summary} accessibilityLiveRegion="polite">{summary}</Text>
 
         <View style={styles.group}>
-          <Row selected={!selectedTableId} onPress={() => choose(null)} last
+          <Row selected={!selectedTableId} onPress={() => choose(null)} last Icon={ShoppingBag}
             title="Venta directa" subtitle="Cobrar sin asignar una mesa"
             accessibilityLabel="Venta directa, sin asignar una mesa" />
         </View>
@@ -98,7 +99,7 @@ export default function TablePickerSheet({ visible, selectedTableId, onSelect, o
           </Pressable>
         </View> : !tables ? <View style={styles.group}>
           {[0, 1, 2].map(index => <View key={index} style={styles.row} accessibilityElementsHidden>
-            <View style={[styles.rowBody, index < 2 && styles.rowDivider]}><View style={styles.skeletonLine} /></View>
+            <View style={styles.iconSlot} /><View style={[styles.rowBody, index < 2 && styles.rowDivider]}><View style={styles.skeletonLine} /></View>
           </View>)}
         </View> : <>
           {open.length > 0 && <>
@@ -108,7 +109,7 @@ export default function TablePickerSheet({ visible, selectedTableId, onSelect, o
                 const orders = table.openOrders.length;
                 const detail = `${orders} ${orders === 1 ? 'pedido' : 'pedidos'}${table.openedAt ? ` · ${elapsed(table.openedAt)}` : ''}`;
                 return <Row key={table.id} selected={table.id === selectedTableId} onPress={() => choose(table)} last={index === open.length - 1}
-                  title={table.name} subtitle={detail} amount={table.total}
+                  Icon={UtensilsCrossed} title={table.name} subtitle={detail} amount={table.total}
                   accessibilityLabel={`${table.name}, ${detail}, ${fmtMoney(table.total)} por cobrar`} />;
               })}
             </View>
@@ -119,7 +120,7 @@ export default function TablePickerSheet({ visible, selectedTableId, onSelect, o
               {free.map((table, index) => {
                 const detail = FREE_LABELS[table.status] || 'Disponible';
                 return <Row key={table.id} selected={table.id === selectedTableId} onPress={() => choose(table)} last={index === free.length - 1}
-                  title={table.name} subtitle={detail}
+                  Icon={UtensilsCrossed} title={table.name} subtitle={detail}
                   accessibilityLabel={`${table.name}, ${detail}`} />;
               })}
             </View>
@@ -142,6 +143,7 @@ const styles = StyleSheet.create({
   group: { backgroundColor: '#fff', borderRadius: 18, overflow: 'hidden' },
   row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingLeft: 16, backgroundColor: '#fff' },
   rowPressed: { backgroundColor: '#EDEDEA' },
+  iconSlot: { width: 24, alignItems: 'center', marginRight: 14 },
   rowBody: { flex: 1, minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingRight: 8, gap: 10 },
   rowDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E2E2DE' },
   rowText: { flex: 1, minWidth: 0, paddingVertical: 11 },
