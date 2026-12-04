@@ -598,7 +598,7 @@ export default function SellScreen({ active, onBack }) {
             action={
             <Pressable accessibilityRole="button" accessibilityLabel="Buscar productos"
               accessibilityState={{ expanded: searchOpen }} onPress={openSearch}
-              style={({ pressed }) => [styles.searchButton, searchOpen && styles.searchButtonActive, pressed && styles.searchButtonPressed]}>
+              style={({ pressed }) => [styles.searchButton, pressed && styles.searchButtonPressed]}>
               <Search size={20} color={searchOpen ? '#111' : '#737373'} />
             </Pressable>
           } />
@@ -774,7 +774,7 @@ export default function SellScreen({ active, onBack }) {
 }
 
 const styles = StyleSheet.create({
-  searchButton: { borderRadius: BUTTON_RADIUS,  width: 44, height: 44,  backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  searchButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   catalogToolbar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, backgroundColor: SCREEN_BACKGROUND, paddingBottom: 12 },
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND, overflow: 'hidden' },
   center: {
@@ -784,13 +784,12 @@ const styles = StyleSheet.create({
     padding: 24,
     backgroundColor: SCREEN_BACKGROUND,
   },
-  searchButtonActive: { backgroundColor: '#E8E8E5' },
   searchButtonPressed: { opacity: 0.6 },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 12 },
   searchField: { flex: 1, height: 44, borderRadius: BUTTON_RADIUS, backgroundColor: '#E8E8E5', paddingLeft: 14, paddingRight: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
   searchInput: { flex: 1, height: 44, fontSize: 17, color: '#000', padding: 0 },
   searchClear: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#A1A1A6', alignItems: 'center', justifyContent: 'center' },
-  searchCancel: { fontSize: 17, color: ACCENT_BLUE },
+  searchCancel: { fontSize: 15, fontWeight: '600', color: '#111' },
   error: { color: '#FF3B30', fontSize: 13, paddingHorizontal: 16 },
   // Tabs superiores: altura fija y sin compresión para que nunca
   // se deformen (carga async, nombres largos o rotación).
