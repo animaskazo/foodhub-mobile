@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Check, ShoppingBag } from 'lucide-react-native';
+import { Check } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import ScreenHeader from './ScreenHeader';
 import { getMyStore, fmtMoney } from '../lib/store';
@@ -8,9 +8,6 @@ import { getPosTables } from '../lib/pos';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { ACCENT_BLUE } from '../lib/colors';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
-
-// Texto corto para el distintivo de la mesa: "Mesa 12" → "12", "Terraza" → "TE".
-const tableBadge = name => String(name || '').match(/\d+/)?.[0] ?? String(name || '?').slice(0, 2).toUpperCase();
 
 const elapsed = iso => {
   if (!iso) return '';
@@ -24,12 +21,9 @@ const elapsed = iso => {
 
 const FREE_LABELS = { cleaning: 'En limpieza', reserved: 'Reservada' };
 
-function Row({ selected, onPress, badge, icon, title, subtitle, amount, last, accessibilityLabel }) {
+function Row({ selected, onPress, title, subtitle, amount, last, accessibilityLabel }) {
   return <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={accessibilityLabel}
     style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
-    <View style={[styles.badge, selected && styles.badgeSelected]}>
-      {icon || <Text style={[styles.badgeText, selected && styles.badgeTextSelected]} numberOfLines={1} adjustsFontSizeToFit>{badge}</Text>}
-    </View>
     <View style={[styles.rowBody, !last && styles.rowDivider]}>
       <View style={styles.rowText}>
         <Text style={styles.rowTitle} numberOfLines={1}>{title}</Text>
@@ -93,7 +87,6 @@ export default function TablePickerSheet({ visible, selectedTableId, onSelect, o
 
         <View style={styles.group}>
           <Row selected={!selectedTableId} onPress={() => choose(null)} last
-            icon={<ShoppingBag size={18} color={!selectedTableId ? '#fff' : '#111'} />}
             title="Venta directa" subtitle="Cobrar sin asignar una mesa"
             accessibilityLabel="Venta directa, sin asignar una mesa" />
         </View>
@@ -105,7 +98,7 @@ export default function TablePickerSheet({ visible, selectedTableId, onSelect, o
           </Pressable>
         </View> : !tables ? <View style={styles.group}>
           {[0, 1, 2].map(index => <View key={index} style={styles.row} accessibilityElementsHidden>
-            <View style={styles.badge} /><View style={[styles.rowBody, index < 2 && styles.rowDivider]}><View style={styles.skeletonLine} /></View>
+            <View style={[styles.rowBody, index < 2 && styles.rowDivider]}><View style={styles.skeletonLine} /></View>
           </View>)}
         </View> : <>
           {open.length > 0 && <>
@@ -115,7 +108,7 @@ export default function TablePickerSheet({ visible, selectedTableId, onSelect, o
                 const orders = table.openOrders.length;
                 const detail = `${orders} ${orders === 1 ? 'pedido' : 'pedidos'}${table.openedAt ? ` · ${elapsed(table.openedAt)}` : ''}`;
                 return <Row key={table.id} selected={table.id === selectedTableId} onPress={() => choose(table)} last={index === open.length - 1}
-                  badge={tableBadge(table.name)} title={table.name} subtitle={detail} amount={table.total}
+                  title={table.name} subtitle={detail} amount={table.total}
                   accessibilityLabel={`${table.name}, ${detail}, ${fmtMoney(table.total)} por cobrar`} />;
               })}
             </View>
@@ -126,7 +119,7 @@ export default function TablePickerSheet({ visible, selectedTableId, onSelect, o
               {free.map((table, index) => {
                 const detail = FREE_LABELS[table.status] || 'Disponible';
                 return <Row key={table.id} selected={table.id === selectedTableId} onPress={() => choose(table)} last={index === free.length - 1}
-                  badge={tableBadge(table.name)} title={table.name} subtitle={detail}
+                  title={table.name} subtitle={detail}
                   accessibilityLabel={`${table.name}, ${detail}`} />;
               })}
             </View>
@@ -147,13 +140,9 @@ const styles = StyleSheet.create({
   summary: { color: '#6E6E73', fontSize: 14, lineHeight: 19, marginTop: 14, marginBottom: 14, marginHorizontal: 4, fontVariant: ['tabular-nums'] },
   section: { color: '#6E6E73', fontSize: 13, fontWeight: '600', letterSpacing: 0.2, textTransform: 'uppercase', marginTop: 26, marginBottom: 8, marginHorizontal: 4 },
   group: { backgroundColor: '#fff', borderRadius: 18, overflow: 'hidden' },
-  row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingLeft: 14, backgroundColor: '#fff' },
+  row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingLeft: 16, backgroundColor: '#fff' },
   rowPressed: { backgroundColor: '#EDEDEA' },
-  badge: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F1F1EE', alignItems: 'center', justifyContent: 'center' },
-  badgeSelected: { backgroundColor: ACCENT_BLUE },
-  badgeText: { color: '#111', fontSize: 15, fontWeight: '700', letterSpacing: -0.2, fontVariant: ['tabular-nums'], paddingHorizontal: 4 },
-  badgeTextSelected: { color: '#fff' },
-  rowBody: { flex: 1, minHeight: 64, flexDirection: 'row', alignItems: 'center', marginLeft: 12, paddingRight: 8, gap: 10 },
+  rowBody: { flex: 1, minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingRight: 8, gap: 10 },
   rowDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E2E2DE' },
   rowText: { flex: 1, minWidth: 0, paddingVertical: 11 },
   rowTitle: { color: '#111', fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
