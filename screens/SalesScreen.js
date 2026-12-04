@@ -19,7 +19,9 @@ import {
   Pressable,
   Keyboard,
   ActivityIndicator,
+  LayoutAnimation,
 } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { ReceiptText, Search, X, Funnel } from 'lucide-react-native';
 import CartSheet from './CartSheet';
 import DashboardOrderCard from '../components/DashboardOrderCard';
@@ -152,7 +154,25 @@ export default function SalesScreen({ active }) {
     finally { setLoadingMore(false); }
   };
 
+  // Cuando un pedido cambia de estado y sale de su columna, se desvanece y los de abajo
+  // suben a ocupar su lugar. LayoutAnimation corre en el hilo nativo (Core Animation),
+  // funciona con SectionList y no agrega dependencias nativas. Con "Reducir movimiento"
+  // solo se desvanece: los de abajo se reubican sin desplazarse.
+  const animateStatusChange = () => {
+    LayoutAnimation.configureNext(reduceMotion
+      ? { duration: 200, delete: { type: 'easeOut', property: 'opacity' } }
+      : {
+          duration: 380,
+          update: { type: 'spring', springDamping: 1 },
+          delete: { type: 'easeOut', property: 'opacity', duration: 200 },
+          create: { type: 'easeOut', property: 'opacity', duration: 200 },
+        });
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+  };
+
   const handleOrderUpdated = saved => {
+    const previous = orders.find(order => order.id === saved.id);
+    if (previous && saved.status && previous.status !== saved.status) animateStatusChange();
     requests.current += 1;
     setRefreshing(false); setLoading(false);
     setOrders(orders => orders.map(order => order.id === saved.id ? { ...order, ...saved } : order));
