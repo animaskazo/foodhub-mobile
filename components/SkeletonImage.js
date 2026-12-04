@@ -19,4 +19,4 @@ function LoadingImage({ source, style, onLoad, onError, ...props }) {
 export default function SkeletonImage(props) {
   return <LoadingImage key={props.source?.uri || String(props.source)} {...props} />;
 }
-const s = StyleSheet.create({ fallback: { ...StyleSheet.absoluteFillObject, backgroundColor: '#E3E3E8', alignItems: 'center', justifyContent: 'center' } });
+const s = StyleSheet.create({ fallback: { ...StyleSheet.absoluteFill, backgroundColor: '#E3E3E8', alignItems: 'center', justifyContent: 'center' } });

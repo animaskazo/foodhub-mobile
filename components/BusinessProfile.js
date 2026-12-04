@@ -135,7 +135,7 @@ export default function BusinessProfile({ visible, onClose, onLogout, prepTime, 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
   pane: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
-  pushed: { ...StyleSheet.absoluteFillObject, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: -4, height: 0 } },
+  pushed: { ...StyleSheet.absoluteFill, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: -4, height: 0 } },
   body: { flex: 1 },
   bodyContent: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40 },
   identity: { alignItems: 'center', marginTop: 8, marginBottom: 28 },

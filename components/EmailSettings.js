@@ -164,7 +164,7 @@ export default function EmailSettings({ onBack }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
-  pushed: { ...StyleSheet.absoluteFillObject, backgroundColor: SCREEN_BACKGROUND, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: -4, height: 0 } },
+  pushed: { ...StyleSheet.absoluteFill, backgroundColor: SCREEN_BACKGROUND, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: -4, height: 0 } },
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40 },
   section: { color: '#6E6E73', fontSize: 13, fontWeight: '600', letterSpacing: 0.2, textTransform: 'uppercase', marginTop: 24, marginBottom: 8, marginHorizontal: 16 },
   group: { backgroundColor: '#fff', borderRadius: 18, overflow: 'hidden' },
