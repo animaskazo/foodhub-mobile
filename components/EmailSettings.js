@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import React, { useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Check, ChevronRight, ShoppingBag, Truck, UtensilsCrossed } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import ScreenHeader from './ScreenHeader';
@@ -29,7 +29,8 @@ function EmailRow({ title, channels, onPress, last, stacked }) {
 }
 
 // Lista con check de los canales de un correo (patrón de listas de Ajustes).
-function ChannelPicker({ title, channels, onToggle, onBack }) {
+// El check aparece o se quita recién cuando el servidor confirma; mientras, la fila tocada muestra un spinner.
+function ChannelPicker({ title, channels, pending, onToggle, onBack }) {
   return <View style={styles.container}>
     <ScreenHeader title={title} onBack={onBack} />
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -38,8 +39,9 @@ function ChannelPicker({ title, channels, onToggle, onBack }) {
         {SALE_CHANNELS.map((channel, index) => {
           const Icon = CHANNEL_ICONS[channel.id];
           const on = channels.includes(channel.id);
-          return <Pressable key={channel.id} onPress={() => onToggle(channel.id)} accessibilityRole="checkbox"
-            accessibilityState={{ checked: on }} accessibilityLabel={`${channel.label}, ${channel.detail}`}
+          const busy = pending === channel.id;
+          return <Pressable key={channel.id} onPress={() => onToggle(channel.id)} disabled={!!pending} accessibilityRole="checkbox"
+            accessibilityState={{ checked: on, busy, disabled: !!pending && !busy }} accessibilityLabel={`${channel.label}, ${channel.detail}`}
             style={({ pressed }) => [styles.row, styles.rowIcon, pressed && styles.rowPressed]}>
             <View style={styles.iconSlot}><Icon size={20} color="#737373" /></View>
             <View style={[styles.rowBody, styles.tallRow, index < SALE_CHANNELS.length - 1 && styles.divider]}>
@@ -47,7 +49,10 @@ function ChannelPicker({ title, channels, onToggle, onBack }) {
                 <Text style={styles.rowTitle}>{channel.label}</Text>
                 <Text style={styles.rowDetail}>{channel.detail}</Text>
               </View>
-              <View style={styles.checkSlot}>{on ? <Check size={20} color={ACCENT_BLUE} strokeWidth={2.5} /> : null}</View>
+              <View style={styles.checkSlot}>
+                {busy ? <ActivityIndicator size="small" color="#8E8E93" />
+                  : on ? <Check size={20} color={ACCENT_BLUE} strokeWidth={2.5} /> : null}
+              </View>
             </View>
           </Pressable>;
         })}
@@ -67,7 +72,6 @@ export default function EmailSettings({ onBack }) {
   const [destination, setDestination] = useState(prefs.sale_notification_to || '');
   const [error, setError] = useState('');
   const [destinationError, setDestinationError] = useState('');
-  const saving = useRef(Promise.resolve());
 
   // La lista de canales entra desde la derecha, como en Ajustes.
   const { width } = useWindowDimensions();
@@ -80,37 +84,39 @@ export default function EmailSettings({ onBack }) {
   const openKind = key => { setEditing(key); go(1); };
   const closeKind = () => go(0, () => setEditing(null));
 
-  // Guardado optimista y en orden: si falla, vuelve al valor anterior.
-  const persist = patch => {
-    const previous = prefs;
-    setPrefs(current => ({ ...current, ...patch }));
+  // Guardado confirmado: la fila muestra un spinner hasta que el servidor responde y recién ahí cambia el check.
+  // `pending` es el canal (o 'destination') que se está guardando; mientras tanto no se aceptan otros toques.
+  const [pending, setPending] = useState(null);
+  const persist = async (patch, target) => {
+    setPending(target);
     setError('');
-    saving.current = saving.current.then(async () => {
-      try {
-        const saved = await saveEmailSettings(patch);
-        setPrefs(saved);
-        if ('sale_notification_to' in patch) setDestination(saved.sale_notification_to || '');
-      } catch (err) {
-        setPrefs(previous);
-        setError(err.message);
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-      }
-    });
+    try {
+      const saved = await saveEmailSettings(patch);
+      setPrefs(saved);
+      if ('sale_notification_to' in patch) setDestination(saved.sale_notification_to || '');
+      Haptics.selectionAsync().catch(() => {});
+    } catch (err) {
+      setError(err.message);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+    } finally {
+      setPending(null);
+    }
   };
 
   const toggleChannel = (key, channel) => {
-    Haptics.selectionAsync().catch(() => {});
+    if (pending) return;
     const current = prefs[key] || [];
     const next = current.includes(channel) ? current.filter(c => c !== channel) : [...current, channel];
-    persist({ [key]: SALE_CHANNELS.map(c => c.id).filter(id => next.includes(id)) });
+    persist({ [key]: SALE_CHANNELS.map(c => c.id).filter(id => next.includes(id)) }, channel);
   };
 
   const saveDestination = () => {
+    if (pending) return;
     const value = destination.trim();
     if ((prefs.sale_notification_to || '') === value) { setDestinationError(''); return; }
     if (value && !EMAIL.test(value)) { setDestinationError('Revisa el formato del correo.'); return; }
     setDestinationError('');
-    persist({ sale_notification_to: value || null });
+    persist({ sale_notification_to: value || null }, 'destination');
   };
 
   const [notice, receipt, ready] = EMAIL_KINDS;
@@ -134,7 +140,8 @@ export default function EmailSettings({ onBack }) {
               <TextInput value={destination} onChangeText={text => { setDestination(text); if (destinationError) setDestinationError(''); }}
                 onBlur={saveDestination} onSubmitEditing={saveDestination} placeholder={ownerEmail} placeholderTextColor="#A1A1A6"
                 style={styles.input} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email"
-                returnKeyType="done" maxLength={254} accessibilityLabel="Correo que recibe el aviso de ventas" />
+                returnKeyType="done" maxLength={254} editable={pending !== 'destination'} accessibilityLabel="Correo que recibe el aviso de ventas" />
+              {pending === 'destination' && <ActivityIndicator size="small" color="#8E8E93" />}
             </View>
           </View>}
         </View>
@@ -156,7 +163,7 @@ export default function EmailSettings({ onBack }) {
     </Animated.View>
 
     {editingKind && <Animated.View style={[styles.pushed, { transform: [{ translateX: push.interpolate({ inputRange: [0, 1], outputRange: [width, 0] }) }] }]}>
-      <ChannelPicker title={editingKind.title} channels={prefs[editingKind.key] || []}
+      <ChannelPicker title={editingKind.title} channels={prefs[editingKind.key] || []} pending={pending === 'destination' ? null : pending}
         onToggle={channel => toggleChannel(editingKind.key, channel)} onBack={closeKind} />
     </Animated.View>}
   </View>;
