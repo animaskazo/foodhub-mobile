@@ -38,6 +38,7 @@ import {
   ORDER_TYPE_LABELS,
 } from '../lib/store';
 import { findCachedProductImage } from '../lib/pos';
+import { useOrdersRealtime } from '../lib/useOrdersRealtime';
 import { groupActiveOrders, ORDER_TABS, orderMatchesTab } from '../lib/orderExperience';
 import { groupOrdersByMonth } from '../lib/orderGroups';
 
@@ -115,28 +116,52 @@ export default function SalesScreen({ active }) {
   const [selected, setSelected] = useState(null);
   const [statusOrder, setStatusOrder] = useState(null);
   const [error, setError] = useState('');
-  const load = useCallback(async (force = false) => {
+  const layoutConfig = reduceMotion
+    ? { duration: 200, delete: { type: 'easeOut', property: 'opacity' }, create: { type: 'easeOut', property: 'opacity' } }
+    : {
+        duration: 380,
+        update: { type: 'spring', springDamping: 1 },
+        delete: { type: 'easeOut', property: 'opacity', duration: 200 },
+        create: { type: 'easeOut', property: 'opacity', duration: 200 },
+      };
+  const animateRemoteChange = React.useRef(null);
+  animateRemoteChange.current = () => LayoutAnimation.configureNext(layoutConfig);
+  const [organizationId, setOrganizationId] = useState(() => peekMyStore()?.org?.id || null);
+  // silent: recarga por Realtime, sin spinner de "tirar para refrescar" ni borrar errores visibles.
+  const load = useCallback(async (force = false, { silent = false } = {}) => {
     const request = ++requests.current;
-    setError('');
-    if (force) setRefreshing(true);
+    if (!silent) setError('');
+    if (force && !silent) setRefreshing(true);
     try {
-      const { branchIds, org } = await getMyStore(force ? { forceRefresh: true } : undefined);
+      const { branchIds, org } = await getMyStore(force && !silent ? { forceRefresh: true } : undefined);
       const [open, history] = await Promise.all([
         getActiveOrders(branchIds, { forceRefresh: force }),
         getOrderHistory(branchIds, null, { forceRefresh: force }),
       ]);
       if (request !== requests.current) return;
       setPrepMinutes(org.prep_time || 0);
-      setOrders([...new Map([...history, ...open].map(order => [order.id, order])).values()]);
+      setOrganizationId(org.id);
+      const next = [...new Map([...history, ...open].map(order => [order.id, order])).values()];
+      setOrders(current => {
+        // Un cambio que llega de otro dispositivo se anima igual que uno hecho aquí.
+        if (silent) {
+          const before = new Map(current.map(order => [order.id, order.status]));
+          if (next.some(order => before.has(order.id) && before.get(order.id) !== order.status)
+            || next.some(order => !before.has(order.id))) animateRemoteChange.current?.();
+        }
+        return next;
+      });
       setHistoryCursor(history[history.length - 1] || null);
       setHasMore(history.length === 150);
     } catch (err) {
-      if (request === requests.current) setError(err.message || 'No se pudieron cargar los pedidos.');
+      if (request === requests.current && !silent) setError(err.message || 'No se pudieron cargar los pedidos.');
     } finally {
-      if (request === requests.current) { setLoading(false); setRefreshing(false); }
+      if (request === requests.current) { setLoading(false); if (!silent) setRefreshing(false); }
     }
   }, []);
   React.useEffect(() => { if (active) load(); }, [active, load]);
+  // Realtime: cambios de pedidos y pagos (de esta app, del POS web, de la tienda online).
+  useOrdersRealtime({ organizationId, enabled: active, onChange: () => load(true, { silent: true }) });
   React.useEffect(() => () => { requests.current += 1; }, []);
 
   const loadMore = async () => {
@@ -159,14 +184,7 @@ export default function SalesScreen({ active }) {
   // funciona con SectionList y no agrega dependencias nativas. Con "Reducir movimiento"
   // solo se desvanece: los de abajo se reubican sin desplazarse.
   const animateStatusChange = () => {
-    LayoutAnimation.configureNext(reduceMotion
-      ? { duration: 200, delete: { type: 'easeOut', property: 'opacity' } }
-      : {
-          duration: 380,
-          update: { type: 'spring', springDamping: 1 },
-          delete: { type: 'easeOut', property: 'opacity', duration: 200 },
-          create: { type: 'easeOut', property: 'opacity', duration: 200 },
-        });
+    LayoutAnimation.configureNext(layoutConfig);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
   };
 
