@@ -42,10 +42,10 @@ const styles = StyleSheet.create({
   side: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   iconButton: { borderRadius: BUTTON_RADIUS,  width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   title: { flex: 1, minWidth: 0, fontSize: 17, lineHeight: 23, fontWeight: '600', textAlign: 'center', color: '#292929', letterSpacing: -0.3 },
-  sheetRow: { minHeight: 80, paddingHorizontal: 20, paddingVertical: 12, gap: 12 },
-  sheetTitle: { fontSize: 24, lineHeight: 30, fontWeight: '600', textAlign: 'left', letterSpacing: -0.5 },
+  sheetRow: { minHeight: 64, paddingHorizontal: 20, paddingVertical: 4, gap: 12 },
+  sheetTitle: { fontSize: 22, lineHeight: 28, fontWeight: '600', textAlign: 'left', letterSpacing: -0.5 },
   sheetSide: { width: 56, minHeight: 56 },
-  // Dentro de un sheet, las pantallas internas (con volver) usan la misma barra de 80 que la raíz (con cerrar).
+  // Dentro de un sheet, las pantallas internas (con volver) usan la misma barra de 64 que la raíz (con cerrar).
   sheetBackSide: { width: 44, minHeight: 56, marginLeft: -12, marginRight: -4, alignItems: 'flex-start' },
   sheetBack: { width: 44, minHeight: 56 },
   sheetClose: { borderRadius: BUTTON_RADIUS,  width: 56, minHeight: 56 },
