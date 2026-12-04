@@ -27,7 +27,7 @@ import PosCatalogPage from '../components/PosCatalogPage';
 import { buildPosCatalog, pageAtOffset } from '../lib/posCatalog';
 import { addCartLine, editCartLine, canEditCartLine } from '../lib/cart';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getMyStore, peekMyStore, fmtMoney } from '../lib/store';
+import { getMyStore, peekMyStore, fmtMoney, saleChannel } from '../lib/store';
 import {
   getAvailableProducts,
   peekAvailableProducts,
@@ -505,6 +505,7 @@ export default function SellScreen({ active, onBack }) {
       router.push({ pathname: '/venta-registrada', params: {
         id: order.id, pedido: String(order.order_number || order.id.slice(0, 6)),
         total: String(order.total), method: METHOD_LABELS[method],
+        canal: saleChannel(selectedTable ? 'local' : dispatch),
       } });
     } catch (err) {
       setError(err.message || 'Error al cobrar.');

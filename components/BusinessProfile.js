@@ -16,7 +16,7 @@ import ScreenHeader from './ScreenHeader';
 import Image from './SkeletonImage';
 import DeliveryTimeButton from './DeliveryTimeButton';
 import EmailSettings from './EmailSettings';
-import { peekMyStore, emailSettingsOf, canManageSettings } from '../lib/store';
+import { peekMyStore, emailSettingsOf, canManageSettings, EMAIL_KINDS } from '../lib/store';
 
 // Grupo de filas al estilo de Ajustes: encabezado, tarjeta y nota al pie.
 function Section({ title, footer, children }) {
@@ -60,7 +60,7 @@ export default function BusinessProfile({ visible, onClose, onLogout, prepTime, 
   const logo = org.logo_url || org.cover_url || null;
   const canConfigure = canManageSettings(store?.staff);
   const emailPrefs = emailSettingsOf(org);
-  const activeEmails = [emailPrefs.sale_notification, emailPrefs.customer_receipt, emailPrefs.order_ready].filter(Boolean).length;
+  const activeEmails = EMAIL_KINDS.filter(kind => (emailPrefs[kind.key] || []).length > 0).length;
 
   // "Correos" entra desde la derecha y el perfil retrocede un poco, como en
   // Ajustes. Resorte sin rebote; con "Reducir movimiento" el cambio es inmediato.

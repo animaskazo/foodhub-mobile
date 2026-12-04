@@ -13,9 +13,10 @@ const fields = [
   ['email', 'E-mail', 'email-address', 'email'],
 ];
 
-export default function SaleReceiptScreen({ order, method, onDone }) {
-  // Sin correos al cliente activos, no se le pide el e-mail.
-  const [visibleFields] = useState(() => asksCustomerEmail(peekMyStore()?.org) ? fields : fields.filter(([key]) => key !== 'email'));
+export default function SaleReceiptScreen({ order, method, channel = 'pickup', onDone }) {
+  // Sin correos al cliente activos en el canal de la venta, no se le pide el e-mail.
+  const [asksEmail] = useState(() => asksCustomerEmail(peekMyStore()?.org, channel));
+  const visibleFields = asksEmail ? fields : fields.filter(([key]) => key !== 'email');
   const lastField = visibleFields.length - 1;
   const [values, setValues] = useState({ name: '', phone: '', email: '' });
   const [saved, setSaved] = useState(false);
@@ -89,6 +90,7 @@ export default function SaleReceiptScreen({ order, method, onDone }) {
           returnKeyType={index === lastField ? 'done' : 'next'}
           onSubmitEditing={() => index === lastField ? Keyboard.dismiss() : inputs.current[index + 1]?.focus()} /><Text style={s.optional}>Opcional</Text></View>)}
         {emailTouched && invalid && <Text style={s.validation}>Revisa el formato del correo electrónico.</Text>}
+        {!asksEmail && <Text style={s.hint}>No se pide el correo: los correos al cliente están apagados para este canal.</Text>}
       </View>
     </ScrollView>
     </View>
@@ -114,6 +116,7 @@ const s = StyleSheet.create({
   field: { justifyContent: 'center' },
   optional: { position: 'absolute', right: 18, color: '#C8C8C8', fontSize: 12 },
   validation: { color: '#B42318', fontSize: 13 },
+  hint: { color: '#6E6E73', fontSize: 13, lineHeight: 18, marginTop: 2, marginHorizontal: 4 },
   success: { padding: 20, paddingTop: 40 },
   successMessage: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   screen: { flex: 1, backgroundColor: SCREEN_BACKGROUND }, content: { paddingHorizontal: 18, paddingTop: 40, paddingBottom: 16 },
