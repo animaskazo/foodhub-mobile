@@ -17,6 +17,8 @@ import {
   Pressable,
   Keyboard,
   Alert,
+  LayoutAnimation,
+  AccessibilityInfo,
 } from 'react-native';
 import { Search, X, ShoppingBag, UtensilsCrossed } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -49,6 +51,9 @@ import { router } from 'expo-router';
 import CheckoutScreen from './CheckoutScreen';
 import usePosDraft from '../hooks/usePosDraft';
 import { SellSkeleton } from '../components/Skeleton';
+
+// Búsqueda sin distinguir mayúsculas ni tildes: "cafe" encuentra "Café".
+const normalizeSearch = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const METHOD_LABELS = { cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transferencia' };
 
@@ -115,6 +120,25 @@ export default function SellScreen({ active, onBack }) {
   });
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef(null);
+  // La barra crece o se recoge con un resorte sin rebote (§4); con
+  // "Reducir movimiento" el cambio es inmediato (§14).
+  const animateToolbar = () => {
+    AccessibilityInfo.isReduceMotionEnabled().then(reduced => {
+      if (!reduced) LayoutAnimation.configureNext({ duration: 280, update: { type: 'spring', springDamping: 1 }, create: { type: 'easeInEaseOut', property: 'opacity' }, delete: { type: 'easeInEaseOut', property: 'opacity' } });
+    }).catch(() => {});
+  };
+  const openSearch = () => {
+    if (searchOpen) { searchInputRef.current?.focus(); return; }
+    animateToolbar();
+    setSearchOpen(true);
+  };
+  const closeSearch = () => {
+    Keyboard.dismiss();
+    animateToolbar();
+    setSearch('');
+    setSearchOpen(false);
+  };
   const scrollKey = search.trim() ? `search:${search.trim()}` : activeCat || '__all';
   const readCatalogOffset = useCallback(key => catalogOffsets.current[key] || 0, []);
   const catalogScroll = (key) => event => {
@@ -342,8 +366,8 @@ export default function SellScreen({ active, onBack }) {
 
   // Tabs + buscador: el texto busca en todo el catálogo,
   // el tab filtra por categoría. Una pregunta, una respuesta.
-  const q = search.trim().toLowerCase();
-  const filtered = useMemo(() => q ? products.filter(p => p.name.toLowerCase().includes(q)) : products, [products, q]);
+  const q = normalizeSearch(search.trim());
+  const filtered = useMemo(() => q ? products.filter(p => normalizeSearch(p.name).includes(q)) : products, [products, q]);
 
   // Páginas del pager: Todo + una por categoría. El slide horizontal
   // cambia de página y sincroniza el tab activo (§10).
@@ -572,34 +596,46 @@ export default function SellScreen({ active, onBack }) {
             onTitlePress={() => { Keyboard.dismiss(); setTablePickerOpen(true); }}
             titleAccessibilityLabel={selectedTable ? `${selectedTable.name}, cuenta ${fmtMoney(tableAccountTotal)}. Cambiar mesa` : 'Venta directa, sin mesa. Elegir mesa'}
             action={
-            <Pressable style={styles.searchButton} accessibilityRole="button"
-              accessibilityLabel={searchOpen ? 'Cerrar búsqueda' : 'Buscar productos'}
-              accessibilityState={{ expanded: searchOpen }}
-              onPress={() => {
-                if (searchOpen) { setSearch(''); Keyboard.dismiss(); }
-                setSearchOpen(value => !value);
-              }}>
-              {searchOpen ? <X size={20} color="#737373" /> : <Search size={20} color="#737373" />}
+            <Pressable accessibilityRole="button" accessibilityLabel="Buscar productos"
+              accessibilityState={{ expanded: searchOpen }} onPress={openSearch}
+              style={({ pressed }) => [styles.searchButton, searchOpen && styles.searchButtonActive, pressed && styles.searchButtonPressed]}>
+              <Search size={20} color={searchOpen ? '#111' : '#737373'} />
             </Pressable>
           } />
-      {searchOpen && <TextInput
-        style={styles.search}
-        value={search}
-        onChangeText={setSearch}
-        placeholder="Buscar producto..."
-        accessibilityLabel="Buscar productos"
-        autoFocus
-        autoCorrect={false}
-        clearButtonMode="while-editing"
-        returnKeyType="search"
-        onSubmitEditing={Keyboard.dismiss}
-      />}
+      {searchOpen && <View style={styles.searchRow}>
+        <View style={styles.searchField}>
+          <Search size={17} color="#8E8E93" />
+          <TextInput
+            ref={searchInputRef}
+            style={styles.searchInput}
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Buscar productos"
+            placeholderTextColor="#8E8E93"
+            accessibilityLabel="Buscar productos"
+            autoFocus
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            enablesReturnKeyAutomatically
+            onSubmitEditing={Keyboard.dismiss}
+          />
+          {search ? <Pressable onPress={() => { setSearch(''); searchInputRef.current?.focus(); }} hitSlop={10}
+            accessibilityRole="button" accessibilityLabel="Borrar búsqueda" style={({ pressed }) => [styles.searchClear, pressed && styles.searchButtonPressed]}>
+            <X size={12} color="#fff" strokeWidth={3} />
+          </Pressable> : null}
+        </View>
+        <Pressable onPress={closeSearch} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancelar búsqueda"
+          style={({ pressed }) => pressed && styles.searchButtonPressed}>
+          <Text style={styles.searchCancel}>Cancelar</Text>
+        </Pressable>
+      </View>}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {draft.saveError ? <Pressable onPress={() => draft.flush().catch(() => {})} accessibilityRole="button" accessibilityLabel="Reintentar guardar venta">
         <Text style={styles.error}>{draft.saveError} Toca para reintentar.</Text>
       </Pressable> : null}
 
-      {categories.length > 0 && (
+      {categories.length > 0 && !q && (
         <ScrollView
           ref={tabsRef}
           horizontal
@@ -636,6 +672,7 @@ export default function SellScreen({ active, onBack }) {
       {q ? (
         <PosCatalogPage key={`search:${q}`} pageKey={scrollKey} width={width}
           products={filtered} title="Resultados" renderCard={renderCard}
+          emptyText={`Sin resultados para «${search.trim()}». Revisa la ortografía o prueba con otra palabra.`}
           onScroll={catalogScroll(scrollKey)} readOffset={readCatalogOffset} contentStyle={gridContentStyle} />
       ) : (
         <FlatList
@@ -747,17 +784,13 @@ const styles = StyleSheet.create({
     padding: 24,
     backgroundColor: SCREEN_BACKGROUND,
   },
-  search: {
-    backgroundColor: '#E3E3E8',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    height: 38,
-    fontSize: 16,
-    marginHorizontal: 16,
-    marginTop: 0,
-    marginBottom: 8,
-    color: '#000',
-  },
+  searchButtonActive: { backgroundColor: '#E8E8E5' },
+  searchButtonPressed: { opacity: 0.6 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 12 },
+  searchField: { flex: 1, height: 44, borderRadius: BUTTON_RADIUS, backgroundColor: '#E8E8E5', paddingLeft: 14, paddingRight: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  searchInput: { flex: 1, height: 44, fontSize: 17, color: '#000', padding: 0 },
+  searchClear: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#A1A1A6', alignItems: 'center', justifyContent: 'center' },
+  searchCancel: { fontSize: 17, color: ACCENT_BLUE },
   error: { color: '#FF3B30', fontSize: 13, paddingHorizontal: 16 },
   // Tabs superiores: altura fija y sin compresión para que nunca
   // se deformen (carga async, nombres largos o rotación).

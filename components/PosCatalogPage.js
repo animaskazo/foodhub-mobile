@@ -3,7 +3,7 @@ import { FlatList, SectionList, StyleSheet, Text, View } from 'react-native';
 
 // Every page owns its vertical list. Restoring an offscreen page never resizes
 // the viewport or scrolls its neighbors.
-export default React.memo(function PosCatalogPage({ pageKey, width, products, sections, title, renderCard, onScroll, readOffset, contentStyle }) {
+export default React.memo(function PosCatalogPage({ pageKey, width, products, sections, title, renderCard, onScroll, readOffset, contentStyle, emptyText }) {
   const listRef = useRef(null);
   const restored = useRef(false);
   const restore = useCallback(() => {
@@ -47,7 +47,7 @@ export default React.memo(function PosCatalogPage({ pageKey, width, products, se
       columnWrapperStyle={styles.row}
       ListHeaderComponent={<Text accessibilityRole="header" style={styles.section}>{title} <Text style={styles.sectionCount}>{products.length} {products.length === 1 ? 'producto' : 'productos'}</Text></Text>}
       renderItem={renderCard}
-      ListEmptyComponent={<Text style={styles.empty}>Sin productos para esta selección.</Text>}
+      ListEmptyComponent={<Text style={[styles.empty, emptyText && styles.emptySearch]}>{emptyText || 'Sin productos para esta selección.'}</Text>}
     />}
   </View>;
 });
@@ -57,4 +57,5 @@ const styles = StyleSheet.create({
   sectionCount: { fontSize: 16, fontWeight: '500', color: '#111' },
   nextSection: { marginTop: 24 },
   empty: { color: '#8E8E93', fontSize: 13, textAlign: 'center', marginTop: 24 },
+  emptySearch: { fontSize: 15, lineHeight: 21, color: '#6E6E73', marginTop: 48, paddingHorizontal: 24 },
 });
