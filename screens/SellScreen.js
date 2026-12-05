@@ -10,6 +10,7 @@ import {
   FlatList,
   TextInput,
   TouchableOpacity,
+  Modal,
   ScrollView,
   useWindowDimensions,
   Animated,
@@ -20,7 +21,10 @@ import {
   LayoutAnimation,
   AccessibilityInfo,
 } from 'react-native';
-import { Search, X, ShoppingBag, UtensilsCrossed } from 'lucide-react-native';
+import { Search, X, ShoppingBag, UtensilsCrossed, Lock } from 'lucide-react-native';
+import CashRegister from '../components/CashRegister';
+import { useCashRegister } from '../lib/shifts';
+import { canManageShifts } from '../lib/roles';
 import * as Haptics from 'expo-haptics';
 import PosProductCard from '../components/PosProductCard';
 import PosCatalogPage from '../components/PosCatalogPage';
@@ -100,6 +104,10 @@ function TabPill({ id, name, selected, onPress, a11yLabel, onMeasure }) {
 
 export default function SellScreen({ active, onBack }) {
   const insets = useSafeAreaInsets();
+  // Apertura y cierre de caja: si el negocio la exige, el POS queda bloqueado con la caja cerrada.
+  const storeInfo = peekMyStore();
+  const register = useCashRegister(storeInfo?.org?.id, active);
+  const [cashOpen, setCashOpen] = useState(false);
   // El POS no tiene barra inferior: reserva solo el área segura.
   const barClearance = Math.max(insets.bottom, 16) + 12;
   // Catálogo cacheado: el tab abre al instante en la 2ª visita.
@@ -553,6 +561,29 @@ export default function SellScreen({ active, onBack }) {
     return <SellSkeleton onBack={onBack} />;
   }
 
+  if (register.loading && !register.settings) return <SellSkeleton onBack={onBack} />;
+  if (register.blocksPos && !register.shift) {
+    const allowed = canManageShifts(storeInfo?.staff);
+    return <View style={styles.container}>
+      <ScreenHeader onBack={onBack} title="Punto de venta" />
+      <View style={styles.cashClosed}>
+        <View style={styles.cashBadge}><Lock size={28} color="#6E6E73" /></View>
+        <Text style={styles.cashTitle} accessibilityRole="header">La caja está cerrada</Text>
+        <Text style={styles.cashText}>{allowed ? 'Ábrela para empezar a vender.' : 'Pide a un vendedor o encargado que la abra para empezar a vender.'}</Text>
+        {register.error ? <Text style={styles.cashError}>{register.error}</Text> : null}
+        {allowed ? <TouchableOpacity style={styles.cashButton} onPress={() => setCashOpen(true)} accessibilityRole="button">
+          <Text style={styles.cashButtonText}>Abrir caja</Text>
+        </TouchableOpacity> : <TouchableOpacity style={styles.cashSecondary} onPress={register.refresh} accessibilityRole="button">
+          <Text style={styles.cashSecondaryText}>Volver a revisar</Text>
+        </TouchableOpacity>}
+      </View>
+      <Modal visible={cashOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setCashOpen(false)}>
+        <CashRegister register={register} staff={storeInfo?.staff} userId={storeInfo?.user?.id} organizationId={storeInfo?.org?.id}
+          onClose={() => setCashOpen(false)} onChanged={shift => { if (shift) setCashOpen(false); }} />
+      </Modal>
+    </View>;
+  }
+
   if (checkoutOpen) {
     return (
       <>
@@ -794,6 +825,15 @@ const styles = StyleSheet.create({
   searchClear: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#A1A1A6', alignItems: 'center', justifyContent: 'center' },
   searchCancel: { fontSize: 15, fontWeight: '600', color: '#111' },
   error: { color: '#FF3B30', fontSize: 13, paddingHorizontal: 16 },
+  cashClosed: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, gap: 8, paddingBottom: 60 },
+  cashBadge: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#E9E9E6', alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  cashTitle: { fontSize: 22, lineHeight: 28, fontWeight: '600', color: '#111', letterSpacing: -0.4, textAlign: 'center' },
+  cashText: { fontSize: 15, lineHeight: 21, color: '#6E6E73', textAlign: 'center' },
+  cashError: { fontSize: 14, color: '#C62828', textAlign: 'center' },
+  cashButton: { marginTop: 16, minHeight: 52, minWidth: 220, paddingHorizontal: 28, borderRadius: BUTTON_RADIUS, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' },
+  cashButtonText: { color: '#fff', fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
+  cashSecondary: { marginTop: 16, minHeight: 48, paddingHorizontal: 24, borderRadius: BUTTON_RADIUS, borderWidth: 1, borderColor: '#D8D8D8', alignItems: 'center', justifyContent: 'center' },
+  cashSecondaryText: { color: '#111', fontSize: 16, fontWeight: '600' },
   // Tabs superiores: altura fija y sin compresión para que nunca
   // se deformen (carga async, nombres largos o rotación).
   // Píldoras de 40pt con feedback instantáneo al tocar (§1).

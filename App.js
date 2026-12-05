@@ -1,12 +1,14 @@
 import { SCREEN_BACKGROUND } from './lib/surfaces';
-import React, { useEffect, useState } from 'react';
-import { View, StyleSheet } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, StyleSheet, ActivityIndicator } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams, usePathname } from 'expo-router';
-import { MAIN_TABS } from './components/MainTabs';
+import { MAIN_TABS, SELLER_TABS } from './components/MainTabs';
 import { supabase } from './lib/supabase';
-import { getMyStore, clearStoreCache } from './lib/store';
+import { getMyStore, clearStoreCache, peekMyStore } from './lib/store';
+import { isAdminRole } from './lib/roles';
+import BusinessProfile from './components/BusinessProfile';
 import TabBar from './components/TabBar';
 import LoginScreen from './screens/LoginScreen';
 import { rememberedLogin } from './lib/rememberedLogin';
@@ -29,6 +31,10 @@ export default function App() {
       router.navigate('/pos');
     }
   }, [section]);
+  // Rol del usuario: decide la interfaz. Administradores ven todo; el resto, Vender y Pedidos.
+  const [role, setRole] = useState(() => peekMyStore()?.staff?.role || null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const sellerLanded = useRef(false);
   const [storeName, setStoreName] = useState('');
   const [storeLogo, setStoreLogo] = useState(null);
 
@@ -44,6 +50,9 @@ export default function App() {
       setSession(s);
       if (!s) {
         clearStoreCache();
+        setRole(null);
+        setProfileOpen(false);
+        sellerLanded.current = false;
         setTab('dashboard');
         setStoreName('');
         setStoreLogo(null);
@@ -56,8 +65,9 @@ export default function App() {
     if (!session) return;
     let current = true;
     getMyStore()
-      .then(async ({ user, org }) => {
+      .then(async ({ user, org, staff }) => {
         if (!current || user.id !== session.user.id) return;
+        setRole(staff?.role || 'cashier');
         setStoreName(org.name);
         setStoreLogo(org.logo_url || null);
         if (user.user_metadata?.must_change_pin === true) return;
@@ -77,6 +87,29 @@ export default function App() {
   }
 
   if (!session) return <LoginScreen rememberedAccount={rememberedAccount} onForgetAccount={() => setRememberedAccount(null)} />;
+
+  if (!role) return <View style={[styles.body, styles.center]}><ActivityIndicator color="#8E8E93" /></View>;
+
+  if (!isAdminRole(role)) {
+    const handleLogout = async () => {
+      setProfileOpen(false);
+      clearStoreCache();
+      await supabase.auth.signOut();
+    };
+    return (
+      <SafeAreaProvider>
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <StatusBar style="dark" />
+        <SellerLanding focused={focused} landed={sellerLanded} />
+        <View style={styles.body}>
+          <SalesScreen active={focused} onProfile={() => setProfileOpen(true)} />
+          <TabBar tabs={SELLER_TABS} active="sales" onChange={id => { if (id === 'sell') router.navigate('/pos'); }} />
+        </View>
+        <BusinessProfile visible={profileOpen} onClose={() => setProfileOpen(false)} onLogout={handleLogout} />
+      </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
 
   return (
     <SafeAreaProvider>
@@ -105,6 +138,16 @@ export default function App() {
     </SafeAreaView>
     </SafeAreaProvider>
   );
+}
+
+// El vendedor entra directo a Vender una vez por sesión; al volver queda en Pedidos.
+function SellerLanding({ focused, landed }) {
+  useEffect(() => {
+    if (!focused || landed.current) return;
+    landed.current = true;
+    router.navigate('/pos');
+  }, [focused, landed]);
+  return null;
 }
 
 const styles = StyleSheet.create({

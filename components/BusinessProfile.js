@@ -10,12 +10,15 @@ import {
   AccessibilityInfo,
   useWindowDimensions,
 } from 'react-native';
-import { Phone, Mail, MapPin, Info, ChevronRight, Clock3 } from 'lucide-react-native';
+import { Phone, Mail, MapPin, Info, ChevronRight, Clock3, Wallet } from 'lucide-react-native';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import ScreenHeader from './ScreenHeader';
 import Image from './SkeletonImage';
 import DeliveryTimeButton from './DeliveryTimeButton';
 import EmailSettings from './EmailSettings';
+import CashRegister from './CashRegister';
+import { isAdminRole, roleLabel } from '../lib/roles';
+import { useCashRegister } from '../lib/shifts';
 import { peekMyStore, emailSettingsOf, canManageSettings, EMAIL_KINDS } from '../lib/store';
 
 // Grupo de filas al estilo de Ajustes: encabezado, tarjeta y nota al pie.
@@ -54,9 +57,14 @@ function Row({ Icon, title, value, onPress, accessory, last, multiline, accessib
 
 // Perfil del negocio en pageSheet. Orden de lo más usado a lo menos usado:
 // operación del día, configuración, datos de contacto y, al final, salir.
+// Un vendedor (cashier, waiter, kitchen) solo ve quién es, la caja y cerrar sesión.
 export default function BusinessProfile({ visible, onClose, onLogout, prepTime, onSavePrepTime }) {
   const store = peekMyStore();
   const org = store?.org || {};
+  const staff = store?.staff || {};
+  const admin = isAdminRole(staff);
+  const register = useCashRegister(org.id, visible);
+  const shift = register.shift;
   const logo = org.logo_url || org.cover_url || null;
   const canConfigure = canManageSettings(store?.staff);
   const emailPrefs = emailSettingsOf(org);
@@ -72,6 +80,7 @@ export default function BusinessProfile({ visible, onClose, onLogout, prepTime, 
     Animated.spring(push, { toValue: target, useNativeDriver: true, damping: 30, stiffness: 300, mass: 1 }).start(() => done?.());
   }).catch(() => { push.setValue(target); done?.(); });
   const openEmails = () => { setScreen('emails'); go(1); };
+  const openCash = () => { setScreen('cash'); go(1); };
   const backToProfile = () => go(0, () => setScreen('profile'));
   const resetNavigation = () => { push.setValue(0); setScreen('profile'); };
 
@@ -96,11 +105,15 @@ export default function BusinessProfile({ visible, onClose, onLogout, prepTime, 
                 </View>
               )}
               <Text style={styles.name} numberOfLines={2} accessibilityRole="header">{org.name || 'Mi local'}</Text>
+              {staff.full_name ? <Text style={styles.person} numberOfLines={1}>{`${staff.full_name} · ${roleLabel(staff)}`}</Text> : null}
             </View>
 
             <Section title="Operación">
-              <Row Icon={Clock3} title="Tiempo de preparación"
-                accessory={<DeliveryTimeButton value={prepTime} onSave={onSavePrepTime} hideIcon />} />
+              {register.enabledShifts && <Row Icon={Wallet} title="Caja" onPress={openCash}
+                value={shift ? `Abierta desde las ${new Date(shift.start_time).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}` : 'Cerrada'}
+                accessibilityLabel={shift ? 'Caja abierta. Ver ventas y cerrar' : 'Caja cerrada. Abrir caja'} />}
+              {admin && <Row Icon={Clock3} title="Tiempo de preparación"
+                accessory={<DeliveryTimeButton value={prepTime} onSave={onSavePrepTime} hideIcon />} />}
             </Section>
 
             {canConfigure && <Section title="Configuración">
@@ -108,7 +121,7 @@ export default function BusinessProfile({ visible, onClose, onLogout, prepTime, 
                 accessibilityLabel={`Correos, ${activeEmails} de 3 activos`} />
             </Section>}
 
-            {contact.length > 0 ? (
+            {!admin ? null : contact.length > 0 ? (
               <Section title="Datos del negocio" footer="Para editarlos, entra al panel web.">
                 {contact.map(item => <Row key={item.title} Icon={item.Icon} title={item.title} value={item.value} multiline />)}
               </Section>
@@ -122,9 +135,10 @@ export default function BusinessProfile({ visible, onClose, onLogout, prepTime, 
           </ScrollView>
         </Animated.View>
 
-        {screen === 'emails' && (
+        {screen !== 'profile' && (
           <Animated.View style={[styles.pane, styles.pushed, { transform: [{ translateX: push.interpolate({ inputRange: [0, 1], outputRange: [width, 0] }) }] }]}>
-            <EmailSettings onBack={backToProfile} />
+            {screen === 'emails' ? <EmailSettings onBack={backToProfile} />
+              : <CashRegister register={register} staff={staff} userId={store?.user?.id} organizationId={org.id} onBack={backToProfile} />}
           </Animated.View>
         )}
       </View>
@@ -143,6 +157,7 @@ const styles = StyleSheet.create({
   avatarFallback: { alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontSize: 34, fontWeight: '700', color: '#111' },
   name: { fontSize: 22, fontWeight: '700', color: '#111', letterSpacing: -0.4, marginTop: 12, textAlign: 'center' },
+  person: { fontSize: 15, color: '#6E6E73', marginTop: 4, textAlign: 'center' },
   section: { marginBottom: 28 },
   sectionTitle: { color: '#6E6E73', fontSize: 13, fontWeight: '600', letterSpacing: 0.2, textTransform: 'uppercase', marginBottom: 8, marginHorizontal: 16 },
   sectionFooter: { color: '#6E6E73', fontSize: 13, lineHeight: 18, marginTop: 8, marginHorizontal: 16 },

@@ -61,7 +61,7 @@ function detailDate(iso) {
 }
 
 // Pedidos agrupados por mes, con el monto vendido en cada grupo.
-export default function SalesScreen({ active }) {
+export default function SalesScreen({ active, onProfile }) {
   // Pinta caché al instante; el spinner solo aparece en la primera carga.
   const [orders, setOrders] = useState(() => {
     const s = peekMyStore();
@@ -126,6 +126,7 @@ export default function SalesScreen({ active }) {
       };
   const animateRemoteChange = React.useRef(null);
   animateRemoteChange.current = () => LayoutAnimation.configureNext(layoutConfig);
+  const profileName = peekMyStore()?.staff?.full_name || '';
   const [organizationId, setOrganizationId] = useState(() => peekMyStore()?.org?.id || null);
   // silent: recarga por Realtime, sin spinner de "tirar para refrescar" ni borrar errores visibles.
   const load = useCallback(async (force = false, { silent = false } = {}) => {
@@ -268,7 +269,7 @@ export default function SalesScreen({ active }) {
           onPress={() => { Keyboard.dismiss(); setFilterOpen(true); }}>
           <Funnel size={20} color="#737373" />
         </Pressable>
-      } action={
+      } actionWidth={onProfile ? 88 : 44} action={<View style={styles.headerActions}>
         <Pressable style={styles.searchButton} accessibilityRole="button"
           accessibilityLabel={searchOpen ? 'Cerrar búsqueda' : 'Buscar pedidos'}
           accessibilityState={{ expanded: searchOpen }}
@@ -278,7 +279,12 @@ export default function SalesScreen({ active }) {
           }}>
           {searchOpen ? <X size={20} color="#737373" /> : <Search size={20} color="#737373" />}
         </Pressable>
-      } />
+        {/* Vendedor: su cuenta, la caja y cerrar sesión. */}
+        {onProfile && <Pressable style={styles.searchButton} onPress={onProfile} accessibilityRole="button"
+          accessibilityLabel={`Mi cuenta${profileName ? `, ${profileName}` : ''}`}>
+          <View style={styles.avatar}><Text style={styles.avatarText}>{(profileName || '?').charAt(0).toUpperCase()}</Text></View>
+        </Pressable>}
+      </View>} />
       <View style={styles.modesScroll} onLayout={event => setMenuWidth(event.nativeEvent.layout.width)} {...selectorDrag.panHandlers}>
         <View style={styles.modes} accessibilityRole="tablist">
           <Animated.View pointerEvents="none" style={[styles.modeIndicator, { width: (menuWidth - 32) / 3,
@@ -371,6 +377,9 @@ const styles = StyleSheet.create({
   more: { borderRadius: BUTTON_RADIUS,  minHeight: 48, alignItems: 'center', justifyContent: 'center', marginVertical: 12,  backgroundColor: '#fff' },
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  headerActions: { flexDirection: 'row', alignItems: 'center' },
+  avatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#E3E3E0', alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 14, fontWeight: '600', color: '#292929' },
   searchButton: { borderRadius: BUTTON_RADIUS,  width: 44, height: 44,  backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   searchWrap: {
     flexDirection: 'row',
