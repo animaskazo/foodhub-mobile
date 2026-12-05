@@ -14,7 +14,7 @@ test('Recuerda correo, negocio y foto tras un reinicio sin almacenar contraseña
   const { account, storage, values } = fixture();
   await account.save({ user, org, password: 'never-store' });
   const restored = await createRememberedAccountStorage(storage).read();
-  assert.deepEqual(restored, { version: 1, userId: user.id, email: user.email, storeName: org.name, logoUrl: org.logo_url });
+  assert.deepEqual(restored, { version: 2, userId: user.id, email: user.email, storeName: org.name, logoUrl: org.logo_url, fullName: '', avatarUrl: null, pin: false });
   assert.equal([...values.values()].join('').includes('never-store'), false);
   assert.equal(Object.hasOwn(restored, 'password'), false);
 });
@@ -44,4 +44,26 @@ test('Rechaza perfiles sin usuario o correo y no permite URLs locales en la foto
   assert.equal(values.size,0);
   await account.save({user,org:{...org,logo_url:'file:///private/file'}});
   assert.equal((await account.read()).logoUrl,null);
+});
+
+test('Vendedor: recuerda nombre y foto, y que entra con PIN; dueño y admin siguen con contraseña', async () => {
+  const { account } = fixture();
+  await account.save({ user, org, staff: { role: 'cashier', full_name: 'Camila Rojas', avatar_url: 'https://example.com/a.jpg' } });
+  const seller = await account.read();
+  assert.equal(seller.pin, true);
+  assert.equal(seller.fullName, 'Camila Rojas');
+  assert.equal(seller.avatarUrl, 'https://example.com/a.jpg');
+  for (const role of ['owner', 'admin']) {
+    await account.save({ user, org, staff: { role } });
+    assert.equal((await account.read()).pin, false);
+  }
+  await account.save({ user, org, staff: { role: 'manager' } });
+  assert.equal((await account.read()).pin, true);
+});
+test('Un perfil guardado por la versión anterior se sigue leyendo (sin PIN)', async () => {
+  const { storage, values } = fixture();
+  values.set('foodhub:last-login:v1', JSON.stringify({ version: 1, userId: 'u', email: 'a@b.cl', storeName: 'X', logoUrl: null }));
+  const restored = await createRememberedAccountStorage(storage).read();
+  assert.equal(restored.email, 'a@b.cl');
+  assert.equal(restored.pin, false);
 });

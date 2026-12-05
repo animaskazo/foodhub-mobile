@@ -9,6 +9,7 @@ import { supabase } from './lib/supabase';
 import { getMyStore, clearStoreCache, peekMyStore } from './lib/store';
 import { isAdminRole } from './lib/roles';
 import BusinessProfile from './components/BusinessProfile';
+import CreatePin from './components/CreatePin';
 import TabBar from './components/TabBar';
 import LoginScreen from './screens/LoginScreen';
 import { rememberedLogin } from './lib/rememberedLogin';
@@ -71,7 +72,7 @@ export default function App() {
         setStoreName(org.name);
         setStoreLogo(org.logo_url || null);
         if (user.user_metadata?.must_change_pin === true) return;
-        const account = await rememberedLogin.save({ user, org });
+        const account = await rememberedLogin.save({ user, org, staff });
         if (current && account) setRememberedAccount(account);
       })
       .catch(() => {
@@ -87,6 +88,11 @@ export default function App() {
   }
 
   if (!session) return <LoginScreen rememberedAccount={rememberedAccount} onForgetAccount={() => setRememberedAccount(null)} />;
+
+  // Primer ingreso con PIN temporal: crear el PIN propio antes de usar la app (como en la web).
+  if (session.user?.user_metadata?.must_change_pin === true) {
+    return <SafeAreaProvider><CreatePin name={session.user.user_metadata?.full_name} /></SafeAreaProvider>;
+  }
 
   if (!role) return <View style={[styles.body, styles.center]}><ActivityIndicator color="#8E8E93" /></View>;
 
