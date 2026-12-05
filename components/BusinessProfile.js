@@ -8,9 +8,14 @@ import {
   Pressable,
   Animated,
   AccessibilityInfo,
+  ActivityIndicator,
+  Alert,
   useWindowDimensions,
 } from 'react-native';
-import { Phone, Mail, MapPin, Info, ChevronRight, Clock3, Wallet } from 'lucide-react-native';
+import { Phone, Mail, MapPin, Info, ChevronRight, Clock3, Wallet, Camera } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
+import UserAvatar from './UserAvatar';
+import { useMyProfile, chooseAvatar, removeAvatar } from '../lib/profile';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import ScreenHeader from './ScreenHeader';
 import Image from './SkeletonImage';
@@ -64,6 +69,27 @@ export default function BusinessProfile({ visible, onClose, onLogout, prepTime, 
   const staff = store?.staff || {};
   const admin = isAdminRole(staff);
   const register = useCashRegister(org.id, visible);
+  const profile = useMyProfile();
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const pickPhoto = async () => {
+    setPhotoBusy(true); setPhotoError('');
+    try { if (await chooseAvatar()) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); }
+    catch (err) { setPhotoError(err.message); }
+    finally { setPhotoBusy(false); }
+  };
+  const dropPhoto = async () => {
+    setPhotoBusy(true); setPhotoError('');
+    try { await removeAvatar(); } catch (err) { setPhotoError(err.message); } finally { setPhotoBusy(false); }
+  };
+  const changePhoto = () => {
+    if (!profile.url) { pickPhoto(); return; }
+    Alert.alert('Foto de perfil', undefined, [
+      { text: 'Elegir otra foto', onPress: pickPhoto },
+      { text: 'Quitar foto', style: 'destructive', onPress: dropPhoto },
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
+  };
   const shift = register.shift;
   const logo = org.logo_url || org.cover_url || null;
   const canConfigure = canManageSettings(store?.staff);
@@ -96,16 +122,29 @@ export default function BusinessProfile({ visible, onClose, onLogout, prepTime, 
       <View style={styles.container}>
         <Animated.View style={[styles.pane, { transform: [{ translateX: push.interpolate({ inputRange: [0, 1], outputRange: [0, -width * 0.3] }) }] }]}
           importantForAccessibility={screen === 'profile' ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={screen !== 'profile'}>
-          <ScreenHeader title="Negocio" onClose={onClose} />
+          <ScreenHeader title="Perfil" onClose={onClose} />
           <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator={false}>
+            {/* Quién está conectado: su foto (tocar para cambiarla), su nombre y el negocio con su logo. */}
             <View style={styles.identity}>
-              {logo ? <Image source={{ uri: logo }} style={styles.avatar} /> : (
-                <View style={[styles.avatar, styles.avatarFallback]}>
-                  <Text style={styles.avatarText}>{(org.name || 'M').charAt(0).toUpperCase()}</Text>
+              <Pressable onPress={changePhoto} disabled={photoBusy} accessibilityRole="button"
+                accessibilityLabel={profile.url ? 'Cambiar foto de perfil' : 'Agregar foto de perfil'}
+                style={({ pressed }) => pressed && styles.pressedPhoto}>
+                <UserAvatar url={profile.url} name={profile.name || staff.full_name} size={96} />
+                <View style={styles.cameraBadge}>
+                  {photoBusy ? <ActivityIndicator size="small" color="#fff" style={styles.badgeSpinner} /> : <Camera size={15} color="#fff" strokeWidth={2.2} />}
                 </View>
-              )}
-              <Text style={styles.name} numberOfLines={2} accessibilityRole="header">{org.name || 'Mi local'}</Text>
-              {staff.full_name ? <Text style={styles.person} numberOfLines={1}>{`${staff.full_name} · ${roleLabel(staff)}`}</Text> : null}
+              </Pressable>
+              {photoError ? <Text style={styles.photoError}>{photoError}</Text> : null}
+              <Text style={styles.name} numberOfLines={2} accessibilityRole="header">{profile.name || staff.full_name || 'Mi cuenta'}</Text>
+              <View style={styles.business} accessible accessibilityLabel={`${org.name || 'Mi local'}, ${roleLabel(staff)}`}>
+                {logo ? <Image source={{ uri: logo }} style={styles.logo} /> : (
+                  <View style={[styles.logo, styles.avatarFallback]}>
+                    <Text style={styles.logoText}>{(org.name || 'M').charAt(0).toUpperCase()}</Text>
+                  </View>
+                )}
+                <Text style={styles.businessName} numberOfLines={1}>{org.name || 'Mi local'}</Text>
+              </View>
+              <Text style={styles.person}>{roleLabel(staff)}</Text>
             </View>
 
             <Section title="Operación">
@@ -157,7 +196,15 @@ const styles = StyleSheet.create({
   avatarFallback: { alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontSize: 34, fontWeight: '700', color: '#111' },
   name: { fontSize: 22, fontWeight: '700', color: '#111', letterSpacing: -0.4, marginTop: 12, textAlign: 'center' },
-  person: { fontSize: 15, color: '#6E6E73', marginTop: 4, textAlign: 'center' },
+  person: { fontSize: 13, color: '#8E8E93', marginTop: 4, textAlign: 'center' },
+  pressedPhoto: { opacity: 0.7 },
+  cameraBadge: { position: 'absolute', right: -2, bottom: -2, width: 32, height: 32, borderRadius: 16, backgroundColor: '#111', borderWidth: 3, borderColor: SCREEN_BACKGROUND, alignItems: 'center', justifyContent: 'center' },
+  badgeSpinner: { transform: [{ scale: 0.7 }] },
+  photoError: { fontSize: 13, color: '#C62828', marginTop: 10, textAlign: 'center' },
+  business: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 8, maxWidth: '90%' },
+  logo: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#E3E3E8' },
+  logoText: { fontSize: 11, fontWeight: '700', color: '#111' },
+  businessName: { fontSize: 15, fontWeight: '500', color: '#3A3A3C', flexShrink: 1 },
   section: { marginBottom: 28 },
   sectionTitle: { color: '#6E6E73', fontSize: 13, fontWeight: '600', letterSpacing: 0.2, textTransform: 'uppercase', marginBottom: 8, marginHorizontal: 16 },
   sectionFooter: { color: '#6E6E73', fontSize: 13, lineHeight: 18, marginTop: 8, marginHorizontal: 16 },

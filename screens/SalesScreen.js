@@ -39,6 +39,8 @@ import {
 } from '../lib/store';
 import { findCachedProductImage } from '../lib/pos';
 import { useOrdersRealtime } from '../lib/useOrdersRealtime';
+import UserAvatar from '../components/UserAvatar';
+import { useMyProfile } from '../lib/profile';
 import { groupActiveOrders, ORDER_TABS, orderMatchesTab } from '../lib/orderExperience';
 import { groupOrdersByMonth } from '../lib/orderGroups';
 
@@ -126,7 +128,8 @@ export default function SalesScreen({ active, onProfile }) {
       };
   const animateRemoteChange = React.useRef(null);
   animateRemoteChange.current = () => LayoutAnimation.configureNext(layoutConfig);
-  const profileName = peekMyStore()?.staff?.full_name || '';
+  const profile = useMyProfile();
+  const profileName = profile.name;
   const [organizationId, setOrganizationId] = useState(() => peekMyStore()?.org?.id || null);
   // silent: recarga por Realtime, sin spinner de "tirar para refrescar" ni borrar errores visibles.
   const load = useCallback(async (force = false, { silent = false } = {}) => {
@@ -282,7 +285,7 @@ export default function SalesScreen({ active, onProfile }) {
         {/* Vendedor: su cuenta, la caja y cerrar sesión. */}
         {onProfile && <Pressable style={styles.searchButton} onPress={onProfile} accessibilityRole="button"
           accessibilityLabel={`Mi cuenta${profileName ? `, ${profileName}` : ''}`}>
-          <View style={styles.avatar}><Text style={styles.avatarText}>{(profileName || '?').charAt(0).toUpperCase()}</Text></View>
+          <UserAvatar url={profile.url} name={profileName} size={30} />
         </Pressable>}
       </View>} />
       <View style={styles.modesScroll} onLayout={event => setMenuWidth(event.nativeEvent.layout.width)} {...selectorDrag.panHandlers}>
@@ -378,8 +381,6 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   headerActions: { flexDirection: 'row', alignItems: 'center' },
-  avatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#E3E3E0', alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontSize: 14, fontWeight: '600', color: '#292929' },
   searchButton: { borderRadius: BUTTON_RADIUS,  width: 44, height: 44,  backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   searchWrap: {
     flexDirection: 'row',

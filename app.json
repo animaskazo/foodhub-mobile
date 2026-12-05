@@ -30,7 +30,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Permite a FoodHub acceder a tus fotos y videos para actualizar los productos.",
+          "photosPermission": "Permite a FoodHub acceder a tus fotos y videos para tu foto de perfil y los productos.",
           "cameraPermission": false,
           "microphonePermission": false
         }
