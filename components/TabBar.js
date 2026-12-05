@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 export const TAB_BAR_CLEARANCE = 96;
 const FOOTER_HEIGHT = 54;
 
-function TabButton({ tab: { id, label, Icon }, selected, reduceMotion, onChange, badge = 0 }) {
+function TabButton({ tab: { id, label, Icon }, selected, reduceMotion, onChange }) {
   const [focus] = useState(() => new Animated.Value(selected ? 1 : 0));
   useEffect(() => {
     if (reduceMotion) {
@@ -49,12 +49,11 @@ function TabButton({ tab: { id, label, Icon }, selected, reduceMotion, onChange,
     delayPressIn={0}
     accessibilityRole="tab"
     accessibilityState={{ selected }}
-    accessibilityLabel={badge > 0 ? `${label}, venta en curso con ${badge} productos` : label}
+    accessibilityLabel={label}
     style={({ pressed }) => [styles.cell, pressed && styles.cellPressed]}>
     <Animated.View pointerEvents="none" style={[styles.pill, { opacity: focus }]} />
     <View pointerEvents="none" style={styles.icon}>
       <Icon size={21} color={selected ? '#fff' : '#000'} strokeWidth={selected ? 2.4 : 2} />
-      {badge > 0 && <View style={styles.tabBadge}><Text style={styles.tabBadgeText}>{badge > 99 ? '99+' : badge}</Text></View>}
     </View>
     <Text numberOfLines={1} style={[styles.tabLabel, { color: selected ? '#fff' : '#000' }]}>{label}</Text>
   </Pressable>;
@@ -65,8 +64,6 @@ export default function TabBar({ tabs, active, onChange }) {
   const draft = usePosDraft();
   const draftCount = Object.values(draft.cart).reduce((sum, line) => sum + line.qty, 0);
   const [reduceMotion, setReduceMotion] = useState(null);
-  // Con una pestaña "Vender" (vendedor), el botón flotante del POS sobra: la venta en curso se marca en la pestaña.
-  const sellTab = tabs.some(tab => tab.id === 'sell');
 
   useEffect(() => {
     let mounted = true;
@@ -82,13 +79,14 @@ export default function TabBar({ tabs, active, onChange }) {
       style={[styles.wrap, { bottom: Math.max(insets.bottom, 0) + 2 }]}
       pointerEvents="box-none"
     >
-      <View style={[styles.bar, sellTab && styles.barFull]}>
+      {/* Con una sola sección (vendedor) no hay a dónde cambiar: solo queda el botón del POS. */}
+      {tabs.length > 1 && <View style={styles.bar}>
           <View style={styles.row}>
           {tabs.map(tab => <TabButton key={tab.id} tab={tab} selected={tab.id === active}
-            reduceMotion={reduceMotion !== false} onChange={onChange} badge={tab.id === 'sell' ? draftCount : 0} />)}
+            reduceMotion={reduceMotion !== false} onChange={onChange} />)}
         </View>
-      </View>
-      {!sellTab && <><View style={styles.posWrap}>
+      </View>}
+      <View style={styles.posWrap}>
       <Pressable accessibilityRole="button" accessibilityLabel={draftCount ? `Continuar venta, ${draftCount} productos` : 'Abrir punto de venta'}
         onPress={() => {
           Haptics.selectionAsync().catch(() => {});
@@ -99,7 +97,7 @@ export default function TabBar({ tabs, active, onChange }) {
         {draftCount > 0 && <View style={styles.draftBadge}><Text style={styles.draftCount}>{draftCount > 99 ? '99+' : draftCount}</Text></View>}
       </Pressable>
       </View>
-      {draftCount > 0 && <View pointerEvents="none" style={styles.draftCaption}><Text style={styles.draftCaptionText}>Continuar venta</Text></View>}</>}
+      {draftCount > 0 && <View pointerEvents="none" style={styles.draftCaption}><Text style={styles.draftCaptionText}>Continuar venta</Text></View>}
     </View>
   );
 }
@@ -112,9 +110,6 @@ const styles = StyleSheet.create({
     height: FOOTER_HEIGHT,
   },
   draftBadge: { position: 'absolute', top: -3, right: -3, backgroundColor: '#fff', borderWidth: 2, borderColor: ACCENT_BLUE, borderRadius: 12, minWidth: 24, height: 24, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
-  tabBadge: { position: 'absolute', top: -6, right: -12, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: ACCENT_BLUE, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff' },
-  tabBadgeText: { color: '#fff', fontSize: 10, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  barFull: { right: 0 },
   draftCount: { color: ACCENT_BLUE, fontSize: 11, fontWeight: '700' },
   draftCaption: { position: 'absolute', right: 0, bottom: 64, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E5E5EA' },
   draftCaptionText: { fontSize: 12, fontWeight: '600', color: '#111' },

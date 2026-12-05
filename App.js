@@ -103,7 +103,7 @@ export default function App() {
         <SellerLanding focused={focused} landed={sellerLanded} />
         <View style={styles.body}>
           <SalesScreen active={focused} onProfile={() => setProfileOpen(true)} />
-          <TabBar tabs={SELLER_TABS} active="sales" onChange={id => { if (id === 'sell') router.navigate('/pos'); }} />
+          <TabBar tabs={SELLER_TABS} active="sales" onChange={() => {}} />
         </View>
         <BusinessProfile visible={profileOpen} onClose={() => setProfileOpen(false)} onLogout={handleLogout} />
       </SafeAreaView>
