@@ -79,12 +79,13 @@ export default function TabBar({ tabs, active, onChange }) {
       style={[styles.wrap, { bottom: Math.max(insets.bottom, 0) + 2 }]}
       pointerEvents="box-none"
     >
-      <View style={styles.bar}>
+      {/* Con una sola sección (vendedor) no hay a dónde cambiar: solo queda el botón del POS. */}
+      {tabs.length > 1 && <View style={styles.bar}>
           <View style={styles.row}>
           {tabs.map(tab => <TabButton key={tab.id} tab={tab} selected={tab.id === active}
             reduceMotion={reduceMotion !== false} onChange={onChange} />)}
         </View>
-      </View>
+      </View>}
       <View style={styles.posWrap}>
       <Pressable accessibilityRole="button" accessibilityLabel={draftCount ? `Continuar venta, ${draftCount} productos` : 'Abrir punto de venta'}
         onPress={() => {

@@ -1,4 +1,5 @@
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
+import { ACCENT_BLUE } from '../lib/colors';
 import CouponSheet from '../components/CouponSheet';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import ScreenHeader from '../components/ScreenHeader';
@@ -12,13 +13,15 @@ import {
   TouchableOpacity,
   Modal,
   Alert,
+  Pressable,
 } from 'react-native';
-import { X, Ticket, ChevronRight, Trash2 } from 'lucide-react-native';
+import { X, Ticket, ChevronRight, Trash2, ShoppingBag } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { fmtMoney } from '../lib/store';
 import { orderTotalSummary } from '../lib/orderTotal';
 import { formatOrderDate } from '../lib/orderDate';
 import OrderDetail from '../components/OrderDetail';
+import { orderTip } from '../lib/tips';
 import OrderStatusSheet from '../components/OrderStatusSheet';
 import OrderPaymentSheet from '../components/OrderPaymentSheet';
 import { OrderStatusNotice } from '../components/OrderExperience';
@@ -51,6 +54,14 @@ export default function CartSheet({
   onEdit,
   canEdit,
   editor,
+  tableName,
+  isTable = false,
+  tableTotal,
+  tableSaveTotal,
+  onChangeTable,
+  onSaveTableOrder,
+  tableSaveBusy = false,
+  hideCoupon = false,
 }) {
   const [totalPanelHeight, setTotalPanelHeight] = useState(220);
   const linesTotal = lines.reduce((acc, l) => acc + l.price * l.qty, 0);
@@ -66,44 +77,13 @@ export default function CartSheet({
     { text: 'Limpiar', style: 'destructive', onPress: async () => { try { await onClearCart?.(); } catch { Alert.alert('No se pudo guardar el cambio', 'Revisa el carrito antes de continuar.'); } } },
   ]);
 
-  return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={closeDetail}
-      onDismiss={() => { setEditingStatus(false); setEditingPayment(false); setShowCouponInput(false); }}
-    >
-      <View style={styles.container}>
-        <ScreenHeader title={title ?? 'Pedido'} onClose={closeDetail} trailing={!readOnly && onClearCart && <TouchableOpacity onPress={clearCart} disabled={!lines.length} accessibilityRole="button" accessibilityLabel="Limpiar carrito" style={{ width: 44, height: 56, alignItems: 'center', justifyContent: 'center', opacity: lines.length ? 1 : 0.35 }}><Trash2 size={21} color="#111" /></TouchableOpacity>} />
-
-
-        {readOnly && order ? (
-          <ScrollView
-            style={styles.body}
-            contentContainerStyle={[styles.bodyContent, readOnly && order && { paddingBottom: totalPanelHeight + 16 }]}
-            showsVerticalScrollIndicator={false}
-          >
-            <OrderDetail order={order} onOrderUpdated={onOrderUpdated} onEditStatus={onOrderUpdated ? () => setEditingStatus(true) : undefined}
-              onEditPayment={onOrderUpdated ? () => setEditingPayment(true) : undefined} />
-          </ScrollView>
-        ) : (
-        <>
-        <ScrollView
-          style={styles.body}
-          contentContainerStyle={styles.bodyContent}
-          showsVerticalScrollIndicator={false}
-        >
-          <Text style={styles.section}>Productos</Text>
-          <View style={styles.group}>
-            {lines.length === 0 && (
-              <Text style={styles.empty}>El pedido está vacío.</Text>
-            )}
-            {lines.map((l, i) => (
+  // Una fila de producto; qty es la parte que se muestra (nueva o ya enviada).
+  const renderLine = (l, qty, { last, editable, fresh = false, keySuffix = '' }) => (
               <View
-                key={l.id}
-                style={[styles.row, i === lines.length - 1 && styles.rowLast]}
+                key={l.id + keySuffix}
+                style={[styles.row, last && styles.rowLast]}
               >
+                {fresh ? <View style={styles.newBar} /> : null}
                 {l.image ? (
                   <Image source={{ uri: l.image }} style={styles.thumb} />
                 ) : (
@@ -119,14 +99,14 @@ export default function CartSheet({
                   </Text>
                   <ProductSelectionSummary line={l} />
                   <Text style={styles.lineUnit}>
-                    {fmtMoney(l.price * l.qty)}
+                    {fmtMoney(l.price * qty)}
                   </Text>
-                  {!readOnly && onEdit && canEdit?.(l) ? <TouchableOpacity style={styles.edit} onPress={() => onEdit(l)} accessibilityRole="button" accessibilityLabel={`Editar ${l.name}`}>
+                  {editable && onEdit && canEdit?.(l) ? <TouchableOpacity style={styles.edit} onPress={() => onEdit(l)} accessibilityRole="button" accessibilityLabel={`Editar ${l.name}`}>
                     <Text style={styles.editText}>Editar</Text>
                   </TouchableOpacity> : null}
                 </View>
-                {readOnly ? (
-                  <Text style={styles.qtyStatic}>{l.qty} u.</Text>
+                {!editable ? (
+                  <Text style={styles.qtyStatic}>{qty} u.</Text>
                 ) : (
                   <View style={styles.stepper}>
                     <TouchableOpacity
@@ -135,7 +115,7 @@ export default function CartSheet({
                     >
                       <Text style={styles.stepText}>−</Text>
                     </TouchableOpacity>
-                    <Text style={styles.lineQty}>{l.qty}</Text>
+                    <Text style={styles.lineQty}>{qty}</Text>
                     <TouchableOpacity
                       onPress={() => onChangeQty(l.id, 1)}
                       style={styles.step}
@@ -145,10 +125,80 @@ export default function CartSheet({
                   </View>
                 )}
               </View>
-            ))}
-          </View>
+  );
 
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={closeDetail}
+      onDismiss={() => { setEditingStatus(false); setEditingPayment(false); setShowCouponInput(false); }}
+    >
+      <View style={styles.container}>
+        <ScreenHeader title={title ?? 'Pedido'} onClose={closeDetail} trailing={!readOnly && onClearCart && <TouchableOpacity onPress={clearCart} disabled={!lines.length} accessibilityRole="button" accessibilityLabel="Limpiar carrito" style={{ width: 44, height: 56, alignItems: 'center', justifyContent: 'center', opacity: lines.length ? 1 : 0.35 }}><Trash2 size={21} color="#111" /></TouchableOpacity>} />
+
+        {tableName ? <Pressable onPress={onChangeTable} accessibilityRole="button"
+          accessibilityLabel={isTable ? `${tableName}, cuenta ${fmtMoney(tableTotal || 0)}. Cambiar mesa` : 'Venta directa, sin mesa. Elegir mesa'}
+          style={({ pressed }) => [styles.tableContext, pressed && styles.tableContextPressed]}>
+          <View style={[styles.tableBadge, isTable && styles.tableBadgeOn]}>
+            {isTable
+              ? <Text style={styles.tableBadgeText} numberOfLines={1} adjustsFontSizeToFit>{String(tableName).match(/\d+/)?.[0] ?? String(tableName).slice(0, 2).toUpperCase()}</Text>
+              : <ShoppingBag size={18} color="#111" />}
+          </View>
+          <View style={styles.tableContextText}>
+            <Text style={styles.tableContextName} numberOfLines={1}>{tableName}</Text>
+            <Text style={styles.tableContextDetail} numberOfLines={1}>{isTable ? `Cuenta ${fmtMoney(tableTotal || 0)}` : 'Sin mesa asignada'}</Text>
+          </View>
+          <Text style={styles.tableContextAction}>{isTable ? 'Cambiar' : 'Elegir mesa'}</Text>
+        </Pressable> : null}
+
+
+        {readOnly && order ? (
+          <ScrollView
+            style={styles.body}
+            contentContainerStyle={[styles.bodyContent, readOnly && order && { paddingBottom: totalPanelHeight + 16 }]}
+            showsVerticalScrollIndicator={false}
+          >
+            <OrderDetail order={order} onOrderUpdated={onOrderUpdated} onEditStatus={onOrderUpdated ? () => setEditingStatus(true) : undefined}
+              onEditPayment={onOrderUpdated ? () => setEditingPayment(true) : undefined} />
+          </ScrollView>
+        ) : (
+        <>
+        {/* Título fijo: los productos se desplazan debajo. */}
+        <Text style={[styles.section, styles.sectionFixed]} accessibilityRole="header">Productos</Text>
+        {/* La tarjeta es el marco fijo y recorta el scroll: las esquinas
+            redondeadas se mantienen mientras los productos se desplazan. */}
+        <View style={styles.listFrame}>
+        <View style={[styles.group, styles.groupFrame]}>
+        <ScrollView
+          style={styles.groupScroll}
+          showsVerticalScrollIndicator={false}
+        >
+            {lines.length === 0 && (
+              <Text style={styles.empty}>El pedido está vacío.</Text>
+            )}
+            {(() => {
+              // En una mesa se separa lo que aún no se envía a cocina de lo ya enviado.
+              if (!isTable || readOnly) return lines.map((l, i) => renderLine(l, l.qty, { last: i === lines.length - 1, editable: !readOnly }));
+              const fresh = lines.map(line => ({ line, qty: line.qty - (line.savedQty || 0) })).filter(entry => entry.qty > 0);
+              const sent = lines.map(line => ({ line, qty: Math.min(line.qty, line.savedQty || 0) })).filter(entry => entry.qty > 0);
+              const units = entries => entries.reduce((sum, entry) => sum + entry.qty, 0);
+              return <>
+                {fresh.length > 0 && <View style={styles.subhead} accessibilityRole="header">
+                  <View style={styles.newDot} />
+                  <Text style={[styles.subheadText, styles.subheadNew]}>Por enviar a cocina · {units(fresh)}</Text>
+                </View>}
+                {fresh.map((entry, i) => renderLine(entry.line, entry.qty, { last: i === fresh.length - 1, editable: true, fresh: true }))}
+                {sent.length > 0 && <View style={[styles.subhead, fresh.length > 0 && styles.subheadDivider]} accessibilityRole="header">
+                  <Text style={styles.subheadText}>En cocina · {units(sent)}</Text>
+                </View>}
+                {sent.map((entry, i) => renderLine(entry.line, entry.qty, { last: i === sent.length - 1, editable: false, keySuffix: ':sent' }))}
+              </>;
+            })()}
         </ScrollView>
+        </View>
+        </View>
         </>
         )}
 
@@ -158,6 +208,10 @@ export default function CartSheet({
               <Text style={styles.pinnedGrandLabel}>Total del pedido</Text>
               <Text style={styles.pinnedGrandValue}>{fmtMoney(order.total)}</Text>
             </View>
+            {orderTip(order) > 0 && <View style={[styles.pinnedRow, styles.pinnedGrandRow]}>
+              <Text style={styles.pinnedLabel}>Propina (no incluida en el total)</Text>
+              <Text style={styles.pinnedValue}>{fmtMoney(orderTip(order))}</Text>
+            </View>}
             {orderSummary.deliveryLabel === 'Delivery' && <View style={[styles.pinnedRow, styles.pinnedGrandRow]}>
               <Text style={styles.pinnedLabel}>Delivery</Text>
               <Text style={styles.pinnedValue}>{fmtMoney(orderSummary.deliveryFee)}</Text>
@@ -182,7 +236,7 @@ export default function CartSheet({
 
         {!readOnly && lines.length > 0 && (
           <View style={styles.checkout}>
-            {coupon ? (
+            {hideCoupon ? null : coupon ? (
               <View style={styles.couponSlim}>
                 <Ticket size={15} color="#000" />
                 <Text style={styles.couponCode}>{coupon.code}</Text>
@@ -217,14 +271,22 @@ export default function CartSheet({
                 <ChevronRight size={15} color="#C7C7CC" />
               </TouchableOpacity>
             )}
+            {onSaveTableOrder ? <TouchableOpacity
+              style={[styles.saveTable, tableSaveBusy && styles.disabled]}
+              onPress={onSaveTableOrder}
+              activeOpacity={0.7}
+              disabled={tableSaveBusy}
+              accessibilityRole="button"
+              accessibilityLabel="Enviar productos añadidos a cocina"
+            ><Text style={styles.saveTableText}>{tableSaveBusy ? 'Guardando…' : `Enviar a cocina · ${fmtMoney(tableSaveTotal || 0)}`}</Text></TouchableOpacity> : null}
             <TouchableOpacity
               style={styles.pay}
               onPress={onCheckout}
               activeOpacity={0.7}
               accessibilityRole="button"
-              accessibilityLabel={`Continuar al cobro, ${fmtMoney(total)}`}
+              accessibilityLabel={isTable ? `Cobrar cuenta de ${tableName}, ${fmtMoney(tableTotal || 0)}` : `Continuar al cobro, ${fmtMoney(total)}`}
             >
-              <Text style={styles.payText}>Continuar · {fmtMoney(total)}</Text>
+              <Text style={styles.payText}>{isTable ? `Cobrar cuenta · ${fmtMoney(tableTotal || 0)}` : `Continuar · ${fmtMoney(total)}`}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.cancel}
@@ -251,6 +313,18 @@ export default function CartSheet({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND, paddingTop: 0 },
+  tableContext: { marginHorizontal: 16, marginTop: 12, minHeight: 60, borderRadius: 18, backgroundColor: '#FFF', paddingLeft: 10, paddingRight: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  tableContextPressed: { backgroundColor: '#EDEDEA' },
+  tableBadge: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F1F1EE', alignItems: 'center', justifyContent: 'center' },
+  tableBadgeOn: { backgroundColor: ACCENT_BLUE },
+  tableBadgeText: { color: '#FFF', fontSize: 15, fontWeight: '700', letterSpacing: -0.2, fontVariant: ['tabular-nums'], paddingHorizontal: 4 },
+  tableContextText: { flex: 1, minWidth: 0 },
+  tableContextName: { color: '#111', fontSize: 16, fontWeight: '600', letterSpacing: -0.3 },
+  tableContextDetail: { color: '#6E6E73', fontSize: 13, marginTop: 2, fontVariant: ['tabular-nums'] },
+  tableContextAction: { color: ACCENT_BLUE, fontSize: 15, fontWeight: '600' },
+  saveTable: { borderRadius: BUTTON_RADIUS, height: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 8, backgroundColor: '#FFF', borderWidth: 1, borderColor: '#D8D8DD' },
+  saveTableText: { color: '#111', fontSize: 15, fontWeight: '700' },
+  disabled: { opacity: 0.55 },
   grabber: {
     width: 36,
     height: 5,
@@ -277,6 +351,10 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 13, color: '#8E8E93', paddingHorizontal: 20, marginTop: 2 },
   body: { flex: 1 },
   bodyContent: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
+  sectionFixed: { marginLeft: 20, marginRight: 20, marginTop: 16 },
+  listFrame: { flex: 1, paddingHorizontal: 16, paddingBottom: 16 },
+  groupFrame: { flexShrink: 1, marginBottom: 0 },
+  groupScroll: { flexGrow: 0 },
   section: {
     fontSize: 15,
     fontWeight: '700',
@@ -325,6 +403,12 @@ const styles = StyleSheet.create({
   stepText: { fontSize: 17, fontWeight: '700', color: '#000' },
   lineQty: { fontSize: 15, fontWeight: '700', minWidth: 24, textAlign: 'center' },
   qtyStatic: { fontSize: 13, fontWeight: '600', color: '#8E8E93' },
+  subhead: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingTop: 16, paddingBottom: 2, paddingRight: 14 },
+  subheadDivider: { marginTop: 4, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E5E5EA' },
+  subheadText: { fontSize: 13, fontWeight: '600', color: '#6E6E73', letterSpacing: 0.2, textTransform: 'uppercase', fontVariant: ['tabular-nums'] },
+  subheadNew: { color: ACCENT_BLUE },
+  newDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: ACCENT_BLUE },
+  newBar: { position: 'absolute', left: -14, top: 18, bottom: 18, width: 3, borderTopRightRadius: 2, borderBottomRightRadius: 2, backgroundColor: ACCENT_BLUE },
   // Bloque inferior fijo: resumen con presencia + acciones.
   checkout: {
     paddingHorizontal: 16,

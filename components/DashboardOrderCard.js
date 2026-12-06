@@ -6,6 +6,7 @@ import { orderWait, paymentState, nextOrderAction } from '../lib/orderExperience
 import { useOrderExperience } from './OrderExperience';
 import OrderStatusChips from './OrderStatusChips';
 import OrderActions from './OrderActions';
+import { HighlightBadge } from './OrderHighlight';
 
 export default function DashboardOrderCard({ order, onPress, onEditStatus, onOrderUpdated, prepMinutes = 0 }) {
   const experience = useOrderExperience();
@@ -20,7 +21,10 @@ export default function DashboardOrderCard({ order, onPress, onEditStatus, onOrd
       accessibilityLabel={`Pedido ${code}, ${customer}, ${date}, ${status}, ${payment.label}, ${fmtMoney(order.total)}`}
       style={({ pressed }) => [s.body, pressed && { opacity: 0.6 }]}>
       <View style={s.heading}>
-        <Text style={s.code} numberOfLines={1}>{code.includes('#') ? code : `#${code}`}</Text>
+        <View style={s.codeRow}>
+          <Text style={s.code} numberOfLines={1}>{code.includes('#') ? code : `#${code}`}</Text>
+          <HighlightBadge />
+        </View>
         <View style={s.amountRow}><Text style={[s.amount, !isCounted(order.status) && s.cancelled]}>{fmtMoney(order.total)}</Text><Image source={require('../assets/figma/order-chevron.png')} style={s.chevron} resizeMode="contain" /></View>
       </View>
       <View style={s.chips}><OrderStatusChips order={order} late={wait?.late} /></View>
@@ -35,7 +39,8 @@ const s = StyleSheet.create({
   card: { borderRadius: 16, backgroundColor: '#fff', marginBottom: 16, padding: 16 },
   body: {},
   heading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  code: { flex: 1, fontSize: 24, lineHeight: 29, fontWeight: '800', color: '#000', letterSpacing: -0.4 },
+  codeRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
+  code: { flexShrink: 1, fontSize: 24, lineHeight: 29, fontWeight: '800', color: '#000', letterSpacing: -0.4 },
   amountRow: { flexDirection: 'row', alignItems: 'center', gap: 4 }, chevron: { width: 12, height: 12 }, amount: { fontSize: 20, lineHeight: 24, fontWeight: '500', color: '#000', letterSpacing: -0.5 }, cancelled: { color: '#8E8E93', textDecorationLine: 'line-through' },
   chips: { marginTop: 12 }, customer: { fontSize: 16, lineHeight: 19, fontWeight: '600', color: '#000', marginTop: 16 },
   date: { fontSize: 12, lineHeight: 15, color: '#111', marginTop: 8 }, scheduled: { fontSize: 12, lineHeight: 18, color: '#6E6E73', marginTop: 4 },

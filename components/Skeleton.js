@@ -68,7 +68,7 @@ export function SkeletonSlot({ loading, children, placeholder, style }) {
 }
 
 export function DashboardSalesPlaceholder() {
-  return <SkeletonSurface style={[StyleSheet.absoluteFillObject, { bottom: 16, borderRadius: 20 }]}>
+  return <SkeletonSurface style={[StyleSheet.absoluteFill, { bottom: 16, borderRadius: 20 }]}>
     <SkeletonLines widths={['36%', '64%']} height={16} gap={14} />
     <SkeletonLines widths={['60%', '42%']} height={10} style={{ marginTop: 16 }} />
   </SkeletonSurface>;
@@ -84,13 +84,13 @@ function OrderPlaceholderContent({ showActions = true }) {
 }
 
 export function DashboardOrderCardPlaceholder({ order }) {
-  return <SkeletonSurface style={[StyleSheet.absoluteFillObject, { bottom: 16 }]}>
+  return <SkeletonSurface style={[StyleSheet.absoluteFill, { bottom: 16 }]}>
     <OrderPlaceholderContent showActions={!['ready', 'delivered'].includes(order?.status)} />
   </SkeletonSurface>;
 }
 
 export function OrderRowPlaceholder() {
-  return <SkeletonSurface style={StyleSheet.absoluteFillObject}><SkeletonRow trailing /><SkeletonLines widths={['54%']} style={{ marginTop: 16 }} /></SkeletonSurface>;
+  return <SkeletonSurface style={StyleSheet.absoluteFill}><SkeletonRow trailing /><SkeletonLines widths={['54%']} style={{ marginTop: 16 }} /></SkeletonSurface>;
 }
 
 export function DashboardSkeleton() {

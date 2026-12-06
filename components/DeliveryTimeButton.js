@@ -6,7 +6,7 @@ import { View, Text, Pressable, Modal, ScrollView, TextInput, KeyboardAvoidingVi
 import { Clock3, ChevronDown } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-export default function DeliveryTimeButton({ value, disabled, onSave }) {
+export default function DeliveryTimeButton({ value, disabled, onSave, hideIcon = false }) {
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
@@ -38,7 +38,7 @@ export default function DeliveryTimeButton({ value, disabled, onSave }) {
     <Pressable disabled={disabled} accessibilityRole="button" accessibilityLabel={`Cambiar tiempo de preparación: ${value ?? 0} minutos`}
       accessibilityState={{ disabled, expanded: open }} style={({ pressed }) => [s.trigger, pressed && { opacity: 0.65 }]}
       onPress={() => { setDraft(String(value ?? 0)); setError(''); setOpen(true); }}>
-      <Clock3 size={17} color="#111" />
+      {hideIcon ? null : <Clock3 size={17} color="#111" />}
       <Text style={s.triggerText}>{value ?? 0} min</Text>
       <ChevronDown size={14} color="#6E6E73" />
     </Pressable>

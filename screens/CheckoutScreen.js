@@ -1,8 +1,9 @@
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import CouponSheet from '../components/CouponSheet';
+import TipAmountSheet from '../components/TipAmountSheet';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import ScreenHeader from '../components/ScreenHeader';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -11,51 +12,120 @@ import {
   ActivityIndicator,
   ScrollView,
   Keyboard,
+  TextInput,
+  useWindowDimensions,
+  Animated,
+  Easing,
+  AccessibilityInfo,
+  Pressable,
 } from 'react-native';
 import { ACCENT_BLUE } from '../lib/colors';
-import { ShoppingBag, Store, Truck, Banknote, CreditCard, Landmark, Check, Ticket, X } from 'lucide-react-native';
+import { ShoppingBag, Store, Truck, Banknote, CreditCard, Landmark, Check, Ticket, X, Lock } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fmtMoney } from '../lib/store';
+import { suggestedTip } from '../lib/tips';
 
 const DISPATCH = [
   { id: 'pickup', label: 'Retiro', Icon: ShoppingBag },
   { id: 'local', label: 'Local', Icon: Store },
-  { id: 'delivery', label: 'Delivery', Icon: Truck },
+  // Bloqueado hasta implementar el envío (flota propia / Uber Direct).
+  { id: 'delivery', label: 'Delivery', Icon: Truck, locked: true },
 ];
 
-function ChoiceGroup({ title, options, selected, onSelect, busy }) {
-  return <View style={{ marginBottom: 20 }}>
+function ChoiceGroup({ title, options, selected, onSelect, busy, last = false }) {
+  return <View style={{ marginBottom: last ? 0 : 20 }}>
       <Text style={styles.section}>{title}</Text>
       <View style={styles.methods}>
-        {options.map(({ id, label, Icon }) => {
-          const active = selected === id;
+        {options.map(({ id, label, Icon, locked }) => {
+          const active = selected === id && !locked;
           return (
             <TouchableOpacity
               key={id}
               onPress={() => onSelect(id)}
-              disabled={busy}
+              disabled={busy || locked}
               hitSlop={4}
               activeOpacity={0.7}
               accessibilityRole="radio"
-              accessibilityState={{ checked: active }}
-              accessibilityLabel={label}
-              style={[styles.method, active && styles.methodActive]}
+              accessibilityState={{ checked: active, disabled: busy || locked }}
+              accessibilityLabel={locked ? `${label}, no disponible` : label}
+              style={[styles.method, active && styles.methodActive, locked && styles.methodLocked]}
             >
               <View
-                style={[styles.check, active && styles.checkActive]}
+                style={[styles.check, active && styles.checkActive, locked && styles.checkLocked]}
                 pointerEvents="none"
               >
-                <Check size={12} color={active ? ACCENT_BLUE : '#C7C7CC'} strokeWidth={3} />
+                {locked ? <Lock size={11} color="#8E8E93" strokeWidth={2.5} />
+                  : <Check size={12} color={active ? ACCENT_BLUE : '#C7C7CC'} strokeWidth={3} />}
               </View>
-              <Icon size={22} color={active ? '#fff' : '#000'} />
-              <Text style={[styles.methodText, active && styles.methodTextActive]}>
+              <Icon size={22} color={active ? '#fff' : locked ? '#8E8E93' : '#000'} />
+              <Text style={[styles.methodText, active && styles.methodTextActive, locked && styles.methodTextLocked]}>
                 {label}
               </Text>
             </TouchableOpacity>
           );
         })}
       </View>
+  </View>;
+}
+
+const describeCoupon = (coupon, discount) => {
+  if (coupon?.type === 'percentage' && Number(coupon.value) > 0) return `Cupón con ${Number(coupon.value)}% de descuento`;
+  if (Number(coupon?.value) > 0) return `Cupón con ${fmtMoney(Number(coupon.value))} de descuento`;
+  return discount > 0 ? `Descuento de ${fmtMoney(discount)}` : 'Cupón aplicado';
+};
+
+// Cupón aplicado: cápsula verde con el código bajo el total y una X para quitarlo.
+// Entra con fundido + escala desde 95 % (200 ms, ease-out); con Reducir movimiento, solo fundido.
+function AppliedCoupon({ code, discount, coupon, minTotal, subtotal, busy, onRemove }) {
+  const enter = useRef(new Animated.Value(0)).current;
+  const [reduceMotion, setReduceMotion] = useState(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
+    Animated.timing(enter, { toValue: 1, duration: 200, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }).start();
+  }, [enter]);
+  const pending = discount <= 0 && Number(minTotal) > Number(subtotal);
+  const caption = pending ? `Compra mínima de ${fmtMoney(minTotal)} para usarlo` : describeCoupon(coupon, discount);
+  const remove = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    onRemove?.();
+  };
+  return <Animated.View style={[styles.couponApplied, { opacity: enter,
+    transform: reduceMotion ? [] : [{ scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) }] }]}
+    accessibilityLiveRegion="polite">
+    <View style={[styles.couponPill, pending && styles.couponPillPending]}>
+      <Text style={styles.couponPillText} numberOfLines={1}>{code}</Text>
+      <Pressable onPress={remove} disabled={busy} hitSlop={12} accessibilityRole="button" accessibilityLabel={`Quitar cupón ${code}`}
+        style={({ pressed }) => [styles.couponRemove, pressed && { opacity: 0.5 }]}>
+        <X size={15} color={pending ? 'rgba(255,255,255,0.75)' : '#2E7D32'} strokeWidth={3} />
+      </Pressable>
+    </View>
+    <Text style={[styles.couponCaption, pending && styles.couponCaptionPending]}>{caption}</Text>
+  </Animated.View>;
+}
+
+// Propina de la cuenta de mesa: 10% sugerido y preseleccionado; se puede
+// quitar o cambiar por otro monto. Un toque elige, como el medio de pago.
+function TipGroup({ mode, onMode, suggested, custom, busy, error }) {
+  const options = [
+    { id: 'none', label: 'Sin propina', detail: fmtMoney(0) },
+    { id: 'suggested', label: '10%', detail: fmtMoney(suggested) },
+    { id: 'custom', label: 'Otro monto', detail: mode === 'custom' && custom ? fmtMoney(Number(custom)) : 'Ingresar' },
+  ];
+  return <View style={{ marginBottom: 20 }}>
+    <Text style={styles.section}>Propina</Text>
+    <View style={styles.methods}>
+      {options.map(({ id, label, detail }) => {
+        const active = mode === id;
+        return <TouchableOpacity key={id} onPress={() => onMode(id)} disabled={busy} hitSlop={4} activeOpacity={0.7}
+          accessibilityRole="radio" accessibilityState={{ checked: active }} accessibilityLabel={`${label}, ${detail}`}
+          style={[styles.method, styles.tipOption, active && styles.methodActive]}>
+          <Text style={[styles.tipLabel, active && styles.methodTextActive]}>{label}</Text>
+          <Text style={[styles.tipDetail, active && styles.tipDetailActive]}>{detail}</Text>
+        </TouchableOpacity>;
+      })}
+    </View>
+    {error ? <Text style={styles.tipError} accessibilityLiveRegion="polite">{error}</Text> : null}
   </View>;
 }
 
@@ -82,21 +152,50 @@ export default function CheckoutScreen({
   onApplyCoupon,
   onRemoveCoupon,
   couponMinTotal = 0,
+  // Cupón aplicado (type: 'percentage' | 'fixed', value) para describir el descuento.
+  coupon = null,
+  // Cobro de cuenta de mesa: despacho fijo y total de la cuenta (el cupón aplica a toda la cuenta).
+  hideCoupon = false,
+  hideDispatch = false,
+  totalOverride,
+  // Solo cuentas de mesa: ofrece propina y la entrega en onConfirm({ tip }).
+  tipEnabled = false,
   error = '',
   dispatch,
   onDispatch,
 }) {
   const [couponOpen, setCouponOpen] = useState(false);
   const insets = useSafeAreaInsets();
+  // En pantallas angostas (iPhone SE) el botón usa una etiqueta corta.
+  const compact = useWindowDimensions().width < 380;
   const busy = confirming;
-  const paymentDisabled = busy || !dispatch || !method || (!!couponCode && discount <= 0);
   const linesTotal = lines.reduce((acc, l) => acc + l.price * l.qty, 0);
-  const total = Math.max(0, linesTotal - Math.round(Number(discount) || 0));
+  // Base antes del cupón: la cuenta de la mesa o las líneas de la venta directa.
+  const baseTotal = totalOverride ?? linesTotal;
+  const total = Math.max(0, baseTotal - Math.round(Number(discount) || 0));
   const count = lines.reduce((acc, l) => acc + l.qty, 0);
+  const [tipMode, setTipMode] = useState('suggested');
+  const [customTip, setCustomTip] = useState('');
+  // "Otro monto" se escribe en su propia hoja: el teclado tapaba el campo bajo las opciones.
+  const [tipSheet, setTipSheet] = useState(false);
+  const suggested = suggestedTip(total);
+  const tip = !tipEnabled ? 0 : tipMode === 'suggested' ? suggested : tipMode === 'custom' ? Number(customTip) || 0 : 0;
+  // Evita errores de tipeo: la propina no puede superar el consumo.
+  const tipError = tipEnabled && tipMode === 'custom' && tip > total ? 'La propina no puede superar el consumo.' : '';
+  const charged = total + tip;
 
+
+  const paymentDisabled = busy || !dispatch || !method || (!!couponCode && discount <= 0) || !!tipError;
+
+  const handleTipMode = (id) => {
+    if (id === 'custom') { Keyboard.dismiss(); setTipSheet(true); return; }
+    if (id === tipMode) return;
+    Haptics.selectionAsync().catch(() => {});
+    setTipMode(id);
+  };
 
   const handleDispatch = (id) => {
-    if (id === dispatch) return;
+    if (id === dispatch || DISPATCH.find(option => option.id === id)?.locked) return;
     Haptics.selectionAsync().catch(() => {});
     onDispatch(id);
   };
@@ -111,47 +210,42 @@ export default function CheckoutScreen({
     if (paymentDisabled) return;
     Keyboard.dismiss();
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    onConfirm();
+    onConfirm({ tip });
   };
 
   return (
     <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 12) }]}>
 
-      <ScreenHeader title="Cobrar" onBack={onBack} backDisabled={busy} style={{ marginHorizontal: -20 }} action={
+      <ScreenHeader title="Cobrar" onBack={onBack} backDisabled={busy} style={{ marginHorizontal: -20 }} action={!hideCoupon && !couponCode && (
 <TouchableOpacity style={[styles.back, couponCode && styles.couponSelected]} disabled={busy}
           onPress={() => { Keyboard.dismiss(); setCouponOpen(true); }}
           accessibilityRole="button" accessibilityLabel={couponOpen ? 'Cerrar ingreso de cupón' : couponCode ? `Gestionar cupón ${couponCode}` : 'Agregar cupón'}
           accessibilityState={{ expanded: couponOpen, disabled: busy }}>
           {couponOpen ? <X size={20} color={couponCode ? '#fff' : '#111'} /> : <Ticket size={20} color={couponCode ? '#fff' : '#111'} />}
         </TouchableOpacity>
-      } />
+      )} />
 
 
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <View style={styles.hero}>
         <Text style={styles.heroLabel}>Total a cobrar</Text>
-        {discount > 0 && <Text style={styles.originalTotal}>{fmtMoney(linesTotal)}</Text>}
-        <Text style={styles.heroTotal}>{fmtMoney(total)}</Text>
+        {discount > 0 && <Text style={styles.originalTotal}>{fmtMoney(baseTotal)}</Text>}
+        <Text style={styles.heroTotal}>{fmtMoney(charged)}</Text>
         <Text style={styles.heroSub}>
-          {count} {count === 1 ? 'producto' : 'productos'}
+          {count} {count === 1 ? 'producto' : 'productos'}{tip > 0 ? ` · Consumo ${fmtMoney(total)} + propina ${fmtMoney(tip)}` : ''}
         </Text>
+        {!hideCoupon && couponCode ? <AppliedCoupon code={couponCode} discount={discount} coupon={coupon}
+          minTotal={couponMinTotal} subtotal={baseTotal} busy={busy} onRemove={onRemoveCoupon} /> : null}
       </View>
 
-      {couponCode ? <View style={styles.couponCard} accessibilityLiveRegion="polite">
-        <View style={styles.appliedCoupon}>
-          <Ticket size={18} color="#111" />
-          <View style={styles.couponIdentity}>
-            <Text style={styles.couponTitle}>{couponCode}</Text>
-            <Text style={styles.couponHint}>{discount > 0 ? 'Aplicado' : `Compra mínima: ${fmtMoney(couponMinTotal)}`}</Text>
-          </View>
-          <Text style={styles.discountValue}>{discount > 0 ? `−${fmtMoney(discount)}` : fmtMoney(0)}</Text>
-          <TouchableOpacity disabled={busy} style={styles.removeCoupon} accessibilityRole="button" accessibilityLabel={`Quitar cupón ${couponCode}`}
-            onPress={() => { onRemoveCoupon?.(); }}><X size={18} color="#6E6E73" /></TouchableOpacity>
-        </View>
-      </View> : null}
-
-      <ChoiceGroup title="Tipo de despacho" options={DISPATCH} selected={dispatch} onSelect={handleDispatch} busy={busy} />
-      <ChoiceGroup title="Medio de pago" options={METHODS} selected={method} onSelect={handleMethod} busy={busy} />
+      {/* Opciones abajo, cerca de Confirmar: el pulgar las alcanza y el monto
+          queda solo, centrado en el espacio libre de arriba. */}
+      <View style={styles.options}>
+      {!hideDispatch && <ChoiceGroup title="Tipo de despacho" options={DISPATCH} selected={dispatch} onSelect={handleDispatch} busy={busy} />}
+      {tipEnabled && <TipGroup mode={tipMode} onMode={handleTipMode} suggested={suggested} custom={customTip}
+        busy={busy} error={tipError} />}
+      <ChoiceGroup title="Medio de pago" options={METHODS} selected={method} onSelect={handleMethod} busy={busy} last />
+      </View>
       </ScrollView>
 
       <View style={styles.footer}>
@@ -168,18 +262,21 @@ export default function CheckoutScreen({
         disabled={paymentDisabled}
         accessibilityState={{ disabled: paymentDisabled, busy: confirming }}
         accessibilityRole="button"
-        accessibilityLabel={`Confirmar pago de ${fmtMoney(total)}`}
+        accessibilityLabel={`Confirmar pago de ${fmtMoney(charged)}`}
       >
         {confirming ? (
           <ActivityIndicator color="#fff" />
         ) : (
-          <Text style={styles.payText}>Confirmar pago · {fmtMoney(total)}</Text>
+          <Text style={styles.payText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{compact ? 'Pagar' : 'Confirmar pago'} · {fmtMoney(charged)}</Text>
         )}
       </TouchableOpacity>
       </View>
       </View>
 
-      {couponOpen && <CouponSheet initialCode={couponCode || ''} onClose={() => setCouponOpen(false)} onApply={onApplyCoupon} />}
+      {tipSheet && <TipAmountSheet initial={tipMode === 'custom' ? customTip : ''} consumption={total}
+        onClose={() => setTipSheet(false)}
+        onDone={value => { Haptics.selectionAsync().catch(() => {}); setCustomTip(value); setTipMode('custom'); setTipSheet(false); }} />}
+      {!hideCoupon && couponOpen && <CouponSheet initialCode={couponCode || ''} onClose={() => setCouponOpen(false)} onApply={onApplyCoupon} />}
 
     </View>
   );
@@ -201,7 +298,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   body: { flex: 1, minHeight: 0 },
-  bodyContent: { paddingBottom: 8 },
+  // El monto ocupa el espacio libre y se centra; las opciones quedan al fondo.
+  bodyContent: { flexGrow: 1, paddingBottom: 4 },
+  options: { paddingTop: 8 },
   customerDock: { flexShrink: 0, paddingTop: 8, backgroundColor: SCREEN_BACKGROUND },
   customerCard: { backgroundColor: '#fff', borderRadius: 24, padding: 16 },
   footer: { paddingTop: 16 },
@@ -225,6 +324,13 @@ const styles = StyleSheet.create({
   modalErrorSlot: { minHeight: 44 },
   couponSelected: { backgroundColor: '#000' },
   originalTotal: { fontSize: 18, lineHeight: 24, color: '#8E8E93', textDecorationLine: 'line-through', marginTop: 8 },
+  couponApplied: { alignItems: 'center', marginTop: 16 },
+  couponPill: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingLeft: 14, paddingRight: 8, borderRadius: 16, backgroundColor: '#65C466', maxWidth: '100%' },
+  couponPillPending: { backgroundColor: '#A1A1A6' },
+  couponPillText: { flexShrink: 1, color: '#fff', fontSize: 14, fontWeight: '700', letterSpacing: 0.3 },
+  couponRemove: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
+  couponCaption: { fontSize: 13, lineHeight: 18, fontWeight: '500', color: '#2E7D32', marginTop: 6, textAlign: 'center' },
+  couponCaptionPending: { color: '#A15C00' },
   couponCard: { backgroundColor: '#fff', borderRadius: 16, padding: 14, marginBottom: 16 },
   couponTitle: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: '#111' },
   couponInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
@@ -250,6 +356,7 @@ const styles = StyleSheet.create({
   // y se centra en el espacio libre (§15: display grande, tracking
   // negativo y leading apretado).
   hero: {
+    flex: 1,
     minHeight: 184,
     alignItems: 'center',
     justifyContent: 'center',
@@ -295,7 +402,18 @@ const styles = StyleSheet.create({
   },
   checkActive: { backgroundColor: '#fff' },
   methodText: { fontSize: 12, fontWeight: '700', color: '#000' },
+  methodLocked: { backgroundColor: '#F2F2F0' },
+  checkLocked: { backgroundColor: 'transparent', borderColor: 'transparent' },
+  methodTextLocked: { color: '#8E8E93' },
   methodTextActive: { color: '#fff' },
+  tipOption: { paddingVertical: 16, gap: 4 },
+  tipLabel: { fontSize: 15, fontWeight: '700', color: '#000' },
+  tipDetail: { fontSize: 13, color: '#6E6E73', fontVariant: ['tabular-nums'] },
+  tipDetailActive: { color: 'rgba(255, 255, 255, 0.85)' },
+  tipInputRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, minHeight: 52, borderRadius: 16, backgroundColor: '#fff', paddingHorizontal: 16 },
+  tipCurrency: { fontSize: 20, fontWeight: '600', color: '#111' },
+  tipInput: { flex: 1, minHeight: 52, fontSize: 20, fontWeight: '600', color: '#111', padding: 0, fontVariant: ['tabular-nums'] },
+  tipError: { fontSize: 13, lineHeight: 18, color: '#B42318', marginTop: 8 },
   // Acción primaria flotante en jerarquía (§12): sombra que la
   // separa del contenido; háptico al confirmar (§13).
   pay: { borderRadius: BUTTON_RADIUS,

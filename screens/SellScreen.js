@@ -10,6 +10,7 @@ import {
   FlatList,
   TextInput,
   TouchableOpacity,
+  Modal,
   ScrollView,
   useWindowDimensions,
   Animated,
@@ -18,14 +19,17 @@ import {
   Keyboard,
   Alert,
 } from 'react-native';
-import { Search, X } from 'lucide-react-native';
+import { Search, X, ShoppingBag, UtensilsCrossed, Lock } from 'lucide-react-native';
+import CashRegister from '../components/CashRegister';
+import { useCashRegister } from '../lib/shifts';
+import { canManageShifts } from '../lib/roles';
 import * as Haptics from 'expo-haptics';
 import PosProductCard from '../components/PosProductCard';
 import PosCatalogPage from '../components/PosCatalogPage';
 import { buildPosCatalog, pageAtOffset } from '../lib/posCatalog';
 import { addCartLine, editCartLine, canEditCartLine } from '../lib/cart';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getMyStore, peekMyStore, fmtMoney } from '../lib/store';
+import { getMyStore, peekMyStore, fmtMoney, saleChannel } from '../lib/store';
 import {
   getAvailableProducts,
   peekAvailableProducts,
@@ -36,13 +40,22 @@ import {
   peekProductOptions,
   validateCoupon,
   calcCouponDiscount,
+  getOpenPosOrdersForTable,
+  appendPosItemsToOrder,
+  payOpenPosTableOrders,
+  getPosTables,
 } from '../lib/pos';
+import { makeCartLine } from '../lib/cart';
+import TablePickerSheet from '../components/TablePickerSheet';
 import CartSheet from './CartSheet';
 import ProductSheet from './ProductSheet';
 import { router } from 'expo-router';
 import CheckoutScreen from './CheckoutScreen';
 import usePosDraft from '../hooks/usePosDraft';
 import { SellSkeleton } from '../components/Skeleton';
+
+// Búsqueda sin distinguir mayúsculas ni tildes: "cafe" encuentra "Café".
+const normalizeSearch = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const METHOD_LABELS = { cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transferencia' };
 
@@ -89,6 +102,10 @@ function TabPill({ id, name, selected, onPress, a11yLabel, onMeasure }) {
 
 export default function SellScreen({ active, onBack }) {
   const insets = useSafeAreaInsets();
+  // Apertura y cierre de caja: si el negocio la exige, el POS queda bloqueado con la caja cerrada.
+  const storeInfo = peekMyStore();
+  const register = useCashRegister(storeInfo?.org?.id, active);
+  const [cashOpen, setCashOpen] = useState(false);
   // El POS no tiene barra inferior: reserva solo el área segura.
   const barClearance = Math.max(insets.bottom, 16) + 12;
   // Catálogo cacheado: el tab abre al instante en la 2ª visita.
@@ -109,23 +126,43 @@ export default function SellScreen({ active, onBack }) {
   });
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef(null);
+  // Sin LayoutAnimation (botaba la app en Release con Fabric): el cambio es inmediato.
+  const animateToolbar = () => {};
+  const openSearch = () => {
+    if (searchOpen) { searchInputRef.current?.focus(); return; }
+    animateToolbar();
+    setSearchOpen(true);
+  };
+  const closeSearch = () => {
+    Keyboard.dismiss();
+    animateToolbar();
+    setSearch('');
+    setSearchOpen(false);
+  };
   const scrollKey = search.trim() ? `search:${search.trim()}` : activeCat || '__all';
   const readCatalogOffset = useCallback(key => catalogOffsets.current[key] || 0, []);
   const catalogScroll = (key) => event => {
     catalogOffsets.current[key] = Math.max(0, event.nativeEvent.contentOffset.y);
   };
   const draft = usePosDraft();
-  const { cart, setCart, coupon, setCoupon, method, setMethod } = draft;
+  const { cart, setCart, coupon, setCoupon, method, setMethod, table: draftTable, setTable: setDraftTable } = draft;
   const [cartOpen, setCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [editingLine, setEditingLine] = useState(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [dispatch, setDispatch] = useState(null);
-  const charging = useRef(false);
   const [taxRate, setTaxRate] = useState(0.19);
   const [error, setError] = useState('');
+  const [selectedTable, setSelectedTable] = useState(null);
+  const [tableOrders, setTableOrders] = useState([]);
+  const [tableLoading, setTableLoading] = useState(false);
+  const [tablePickerOpen, setTablePickerOpen] = useState(false);
   const mounted = React.useRef(false);
+  const restoredDraftTable = useRef(null);
+  const actionLock = useRef(false);
+  const tableLoadGeneration = useRef(0);
 
   const load = useCallback(async () => {
     setError('');
@@ -157,7 +194,14 @@ export default function SellScreen({ active, onBack }) {
   }, [active, load]);
 
   const add = useCallback((product, qty = 1, selection = null) =>
-    setCart(current => addCartLine(current, product, qty, selection)), [setCart]);
+    setCart(current => {
+      const next = addCartLine(current, product, qty, selection);
+      for (const [key, line] of Object.entries(next)) {
+        if (current[key]?.savedQty != null) next[key] = { ...line, savedQty: current[key].savedQty };
+        else if (line.savedQty == null) next[key] = { ...line, savedQty: 0 };
+      }
+      return next;
+    }), [setCart]);
 
   const editProduct = (line) => {
     Keyboard.dismiss();
@@ -167,13 +211,14 @@ export default function SellScreen({ active, onBack }) {
     setSelectedProduct({ ...product, id: productId, name: line.name, image: line.image, price: line.basePrice ?? product?.price ?? line.price });
   };
 
-  const canEditProduct = line => canEditCartLine(line, peekProductOptions(line.productId || line.id.split('|')[0]));
+  const canEditProduct = line => !line.savedQty && canEditCartLine(line, peekProductOptions(line.productId || line.id.split('|')[0]));
 
   const changeQty = (id, delta) =>
     setCart((c) => {
       const line = c[id];
       if (!line) return c;
       const qty = line.qty + delta;
+      if (line.savedQty != null && qty < line.savedQty) return c;
       if (qty <= 0) {
         const next = { ...c };
         delete next[id];
@@ -187,6 +232,113 @@ export default function SellScreen({ active, onBack }) {
   const discount = calcCouponDiscount(coupon, linesTotal);
   const total = Math.max(0, linesTotal - discount);
   const count = lines.reduce((acc, l) => acc + l.qty, 0);
+  const unsavedLines = lines.map(line => ({ ...line, qty: Math.max(0, line.qty - (line.savedQty || 0)) })).filter(line => line.qty > 0);
+  const unsavedTotal = unsavedLines.reduce((sum, line) => sum + line.price * line.qty, 0);
+  // Cuenta de la mesa: lo ya enviado a cocina más lo que se está agregando.
+  const tableAccountTotal = tableOrders.reduce((sum, order) => sum + (Number(order.total) || 0), 0) + unsavedTotal;
+  // En una mesa, el cupón se aplica a toda la cuenta.
+  const checkoutDiscount = selectedTable ? calcCouponDiscount(coupon, tableAccountTotal) : discount;
+
+  // Productos aún no enviados a cocina que acompañan el cambio de contexto.
+  const carriedCart = carry => Object.fromEntries(carry.map(({ orderId, ...line }) => [line.key || line.id, { ...line, savedQty: 0 }]));
+
+  const loadTable = async (table, carry = []) => {
+    const request = ++tableLoadGeneration.current;
+    setSelectedTable(table || null);
+    setError('');
+    restoredDraftTable.current = table?.id || null;
+    setDraftTable(table ? { id: table.id, name: table.name } : null);
+    setCoupon(null);
+    if (!table) { setTableLoading(false); setTableOrders([]); setCart(carriedCart(carry)); return; }
+    setTableLoading(true); setTableOrders([]); setCart({});
+    try {
+      const orders = await getOpenPosOrdersForTable(table.id);
+      if (request !== tableLoadGeneration.current) return;
+      const merged = {};
+      for (const order of orders) for (const item of (order.order_items || []).filter(row => !row.parent_item_id)) {
+        const variantRows = item.order_item_variants || [];
+        const extraRows = item.order_item_ingredients || [];
+        const variants = variantRows.map(v => ({ groupId: v.variant_group_id, optionId: v.variant_option_id, groupName: v.variant_group_name, optionName: v.variant_option_name, price: Number(v.price_modifier) || 0 }));
+        const extras = extraRows.map(e => ({ id: e.ingredient_id, name: e.ingredient_name, price: Number(e.price) || 0 }));
+        const basePrice = Math.max(0, Number(item.unit_price || 0) - variants.reduce((sum, v) => sum + v.price, 0) - extras.reduce((sum, e) => sum + e.price, 0));
+        const product = { id: item.product_id, name: item.product_name, image: item.products?.product_images?.[0]?.url || null, price: basePrice };
+        const line = makeCartLine(product, Number(item.quantity) || 1, variants.length || extras.length ? { variants, extras } : null);
+        const prev = merged[line.key];
+        merged[line.key] = prev
+          ? { ...prev, qty: prev.qty + line.qty, savedQty: prev.savedQty + line.qty }
+          : { ...line, savedQty: line.qty, orderId: order.id };
+      }
+      // Lo traído se suma como pendiente de enviar, sin tocar lo ya guardado.
+      for (const [key, line] of Object.entries(carriedCart(carry))) {
+        merged[key] = merged[key] ? { ...merged[key], qty: merged[key].qty + line.qty } : line;
+      }
+      setTableOrders(orders);
+      setCart(merged);
+    } catch (err) { if (request === tableLoadGeneration.current) setError(err.message || 'No se pudo abrir la cuenta de esta mesa.'); }
+    finally { if (request === tableLoadGeneration.current) setTableLoading(false); }
+  };
+
+  useEffect(() => {
+    if (draft.loading || !draftTable?.id || restoredDraftTable.current === draftTable.id) return;
+    restoredDraftTable.current = draftTable.id;
+    let current = true;
+    getMyStore().then(({ branchIds }) => getPosTables(branchIds?.[0])).then(tables => {
+      if (!current) return;
+      const table = tables.find(item => item.id === draftTable.id);
+      if (table) loadTable(table);
+      else { restoredDraftTable.current = null; setDraftTable(null); }
+    }).catch(() => { if (current) setError('No se pudo recuperar la mesa seleccionada.'); });
+    return () => { current = false; };
+  }, [draft.loading, draftTable?.id]);
+
+  const selectTable = table => {
+    const close = () => setTablePickerOpen(false);
+    if ((selectedTable?.id || null) === (table?.id || null)) {
+      close();
+      if (table && unsavedLines.length === 0) loadTable(table);
+      return;
+    }
+    // En venta directa todo está pendiente; en una mesa, solo lo no enviado a cocina.
+    const pending = selectedTable ? unsavedLines : lines;
+    if (!pending.length) { close(); loadTable(table); return; }
+    const units = pending.reduce((sum, line) => sum + line.qty, 0);
+    const destination = table ? table.name : 'venta directa';
+    Alert.alert(
+      `¿Llevar ${units} ${units === 1 ? 'producto' : 'productos'} a ${destination}?`,
+      selectedTable ? `Aún no se envían a cocina en ${selectedTable.name}.` : 'Tienes una venta directa en curso.',
+      [
+        { text: `Llevar a ${destination}`, onPress: () => { close(); loadTable(table, pending); } },
+        { text: 'Descartar productos', style: 'destructive', onPress: () => { close(); loadTable(table); } },
+        { text: 'Cancelar', style: 'cancel' },
+      ],
+    );
+  };
+
+  const saveTableItems = async () => {
+    if (!selectedTable || !unsavedLines.length || actionLock.current) return;
+    actionLock.current = true;
+    setConfirming(true); setError('');
+    try {
+      const latest = await getOpenPosOrdersForTable(selectedTable.id);
+      let primaryId;
+      if (latest.length) {
+        primaryId = latest[0].id;
+        await appendPosItemsToOrder(latest[0].id, unsavedLines, taxRate);
+      } else {
+        const saved = await createPosOrder({ items: unsavedLines, paymentMethod: 'cash', taxRate, customer: {}, tableId: selectedTable.id, keepOpen: true });
+        primaryId = saved.id;
+      }
+      const addedTotal = unsavedLines.reduce((sum, line) => sum + line.price * line.qty, 0);
+      setCart(current => Object.fromEntries(Object.entries(current).map(([key, line]) => [key, { ...line, savedQty: line.qty, orderId: line.orderId || primaryId }])));
+      setTableOrders(current => current.length
+        ? current.map((order, index) => index === 0 ? { ...order, total: Number(order.total || 0) + addedTotal } : order)
+        : [{ id: primaryId, total: addedTotal, status: 'pending', order_items: [] }]);
+      try { setTableOrders(await getOpenPosOrdersForTable(selectedTable.id)); }
+      catch { setError('Los productos se guardaron; el total se actualizará al volver a abrir la mesa.'); }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch (err) { setError(err.message || 'No se pudo guardar el pedido de la mesa.'); }
+    finally { setConfirming(false); actionLock.current = false; }
+  };
 
   // Sin líneas no hay cupón que aplicar.
   React.useEffect(() => {
@@ -195,7 +347,7 @@ export default function SellScreen({ active, onBack }) {
 
   const applyCoupon = async (code) => {
     const { org } = await getMyStore();
-    const fresh = await validateCoupon(org.id, code, linesTotal);
+    const fresh = await validateCoupon(org.id, code, selectedTable ? tableAccountTotal : linesTotal);
     setCoupon(fresh);
     setError('');
   };
@@ -217,8 +369,8 @@ export default function SellScreen({ active, onBack }) {
 
   // Tabs + buscador: el texto busca en todo el catálogo,
   // el tab filtra por categoría. Una pregunta, una respuesta.
-  const q = search.trim().toLowerCase();
-  const filtered = useMemo(() => q ? products.filter(p => p.name.toLowerCase().includes(q)) : products, [products, q]);
+  const q = normalizeSearch(search.trim());
+  const filtered = useMemo(() => q ? products.filter(p => normalizeSearch(p.name).includes(q)) : products, [products, q]);
 
   // Páginas del pager: Todo + una por categoría. El slide horizontal
   // cambia de página y sincroniza el tab activo (§10).
@@ -312,19 +464,40 @@ export default function SellScreen({ active, onBack }) {
     <PosProductCard product={product} inCart={qtyByProduct[product.id] || 0} onAdd={addOrOpen} onOpen={openProductDetail} />
   ), [qtyByProduct, addOrOpen, openProductDetail]);
 
-  const charge = async () => {
-    if (!lines.length || !dispatch || charging.current) return;
-    charging.current = true;
+  const charge = async ({ tip = 0 } = {}) => {
+    // La cuenta de mesa siempre es consumo en local; la venta directa exige elegir despacho.
+    if (!lines.length || (!selectedTable && !dispatch) || actionLock.current) return;
+    actionLock.current = true;
     setConfirming(true);
     setError('');
     try {
-      const order = await createPosOrder({
-        items: lines,
-        paymentMethod: method,
-        taxRate,
-        coupon,
-        dispatch,
-      });
+      let order;
+      if (selectedTable) {
+        let openOrders = await getOpenPosOrdersForTable(selectedTable.id);
+        if (unsavedLines.length) {
+          let primaryId;
+          if (openOrders.length) await appendPosItemsToOrder(openOrders[0].id, unsavedLines, taxRate);
+          else {
+            const created = await createPosOrder({ items: unsavedLines, paymentMethod: method, taxRate, tableId: selectedTable.id, keepOpen: true });
+            primaryId = created.id;
+          }
+          primaryId = primaryId || openOrders[0]?.id;
+          const addedTotal = unsavedLines.reduce((sum, line) => sum + line.price * line.qty, 0);
+          setCart(current => Object.fromEntries(Object.entries(current).map(([key, line]) => [key, { ...line, savedQty: line.qty, orderId: line.orderId || primaryId }])));
+          setTableOrders(current => current.length
+            ? current.map((item, index) => index === 0 ? { ...item, total: Number(item.total || 0) + addedTotal } : item)
+            : [{ id: primaryId, total: addedTotal, status: 'pending', order_items: [] }]);
+          openOrders = await getOpenPosOrdersForTable(selectedTable.id);
+        }
+        if (!openOrders.length) throw new Error('La cuenta de esta mesa ya no tiene pedidos abiertos.');
+        const paid = await payOpenPosTableOrders(openOrders, method, tip, coupon);
+        order = { id: openOrders[0].id, order_number: openOrders[0].order_number, total: paid.total, tip };
+        setTableOrders([]);
+        setSelectedTable(null);
+        setDraftTable(null);
+      } else {
+        order = await createPosOrder({ items: lines, paymentMethod: method, taxRate, coupon, dispatch });
+      }
       setDispatch(null);
       // Keep the successful charge visible even if local storage fails.
       // Clearing memory immediately prevents submitting the same draft again.
@@ -334,12 +507,14 @@ export default function SellScreen({ active, onBack }) {
       router.push({ pathname: '/venta-registrada', params: {
         id: order.id, pedido: String(order.order_number || order.id.slice(0, 6)),
         total: String(order.total), method: METHOD_LABELS[method],
+        canal: saleChannel(selectedTable ? 'local' : dispatch),
+        propina: String(order.tip || 0),
       } });
     } catch (err) {
       setError(err.message || 'Error al cobrar.');
     } finally {
-      charging.current = false;
       setConfirming(false);
+      actionLock.current = false;
     }
   };
 
@@ -380,21 +555,48 @@ export default function SellScreen({ active, onBack }) {
     return <SellSkeleton onBack={onBack} />;
   }
 
+  if (register.loading && !register.settings) return <SellSkeleton onBack={onBack} />;
+  if (register.blocksPos && !register.shift) {
+    const allowed = canManageShifts(storeInfo?.staff);
+    return <View style={styles.container}>
+      <ScreenHeader onBack={onBack} title="Punto de venta" />
+      <View style={styles.cashClosed}>
+        <View style={styles.cashBadge}><Lock size={28} color="#6E6E73" /></View>
+        <Text style={styles.cashTitle} accessibilityRole="header">La caja está cerrada</Text>
+        <Text style={styles.cashText}>{allowed ? 'Ábrela para empezar a vender.' : 'Pide a un vendedor o encargado que la abra para empezar a vender.'}</Text>
+        {register.error ? <Text style={styles.cashError}>{register.error}</Text> : null}
+        {allowed ? <TouchableOpacity style={styles.cashButton} onPress={() => setCashOpen(true)} accessibilityRole="button">
+          <Text style={styles.cashButtonText}>Abrir caja</Text>
+        </TouchableOpacity> : <TouchableOpacity style={styles.cashSecondary} onPress={register.refresh} accessibilityRole="button">
+          <Text style={styles.cashSecondaryText}>Volver a revisar</Text>
+        </TouchableOpacity>}
+      </View>
+      <Modal visible={cashOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setCashOpen(false)}>
+        <CashRegister register={register} staff={storeInfo?.staff} userId={storeInfo?.user?.id} organizationId={storeInfo?.org?.id}
+          onClose={() => setCashOpen(false)} onChanged={shift => { if (shift) setCashOpen(false); }} />
+      </Modal>
+    </View>;
+  }
+
   if (checkoutOpen) {
     return (
       <>
       <CheckoutScreen
         lines={lines}
         taxRate={taxRate}
+        totalOverride={selectedTable ? tableAccountTotal : undefined}
         method={method}
         onMethod={setMethod}
         onConfirm={charge}
         confirming={confirming}
         error={error}
-        discount={discount}
+        discount={checkoutDiscount}
         couponCode={coupon?.code}
         couponMinTotal={coupon?.min_total || 0}
-        dispatch={dispatch}
+        coupon={coupon}
+        hideDispatch={!!selectedTable}
+        tipEnabled={!!selectedTable}
+        dispatch={selectedTable ? 'local' : dispatch}
         onDispatch={setDispatch}
         onApplyCoupon={applyCoupon}
         onRemoveCoupon={() => { setCoupon(null); setError(''); }}
@@ -413,35 +615,55 @@ export default function SellScreen({ active, onBack }) {
     <View style={styles.container}>
       <View style={styles.catalogToolbar}
         onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
-          <ScreenHeader onBack={leavePos} title="Punto de venta" action={
-            <Pressable style={styles.searchButton} accessibilityRole="button"
-              accessibilityLabel={searchOpen ? 'Cerrar búsqueda' : 'Buscar productos'}
-              accessibilityState={{ expanded: searchOpen }}
-              onPress={() => {
-                if (searchOpen) { setSearch(''); Keyboard.dismiss(); }
-                setSearchOpen(value => !value);
-              }}>
-              {searchOpen ? <X size={20} color="#737373" /> : <Search size={20} color="#737373" />}
+          <ScreenHeader onBack={leavePos} title={selectedTable?.name || 'Venta directa'}
+            titleIcon={selectedTable ? <UtensilsCrossed size={16} color="#292929" /> : <ShoppingBag size={16} color="#292929" />}
+            subtitle={!selectedTable ? 'Sin mesa'
+              : tableLoading ? 'Abriendo cuenta…'
+              : tableOrders.length ? `${fmtMoney(tableAccountTotal)} · ${tableOrders.length} ${tableOrders.length === 1 ? 'pedido' : 'pedidos'}`
+              : unsavedTotal ? `Cuenta nueva · ${fmtMoney(unsavedTotal)}` : 'Mesa libre'}
+            onTitlePress={() => { Keyboard.dismiss(); setTablePickerOpen(true); }}
+            titleAccessibilityLabel={selectedTable ? `${selectedTable.name}, cuenta ${fmtMoney(tableAccountTotal)}. Cambiar mesa` : 'Venta directa, sin mesa. Elegir mesa'}
+            action={
+            <Pressable accessibilityRole="button" accessibilityLabel="Buscar productos"
+              accessibilityState={{ expanded: searchOpen }} onPress={openSearch}
+              style={({ pressed }) => [styles.searchButton, pressed && styles.searchButtonPressed]}>
+              <Search size={20} color={searchOpen ? '#111' : '#737373'} />
             </Pressable>
           } />
-      {searchOpen && <TextInput
-        style={styles.search}
-        value={search}
-        onChangeText={setSearch}
-        placeholder="Buscar producto..."
-        accessibilityLabel="Buscar productos"
-        autoFocus
-        autoCorrect={false}
-        clearButtonMode="while-editing"
-        returnKeyType="search"
-        onSubmitEditing={Keyboard.dismiss}
-      />}
+      {searchOpen && <View style={styles.searchRow}>
+        <View style={styles.searchField}>
+          <Search size={17} color="#8E8E93" />
+          <TextInput
+            ref={searchInputRef}
+            style={styles.searchInput}
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Buscar productos"
+            placeholderTextColor="#8E8E93"
+            accessibilityLabel="Buscar productos"
+            autoFocus
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            enablesReturnKeyAutomatically
+            onSubmitEditing={Keyboard.dismiss}
+          />
+          {search ? <Pressable onPress={() => { setSearch(''); searchInputRef.current?.focus(); }} hitSlop={10}
+            accessibilityRole="button" accessibilityLabel="Borrar búsqueda" style={({ pressed }) => [styles.searchClear, pressed && styles.searchButtonPressed]}>
+            <X size={12} color="#fff" strokeWidth={3} />
+          </Pressable> : null}
+        </View>
+        <Pressable onPress={closeSearch} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancelar búsqueda"
+          style={({ pressed }) => pressed && styles.searchButtonPressed}>
+          <Text style={styles.searchCancel}>Cancelar</Text>
+        </Pressable>
+      </View>}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {draft.saveError ? <Pressable onPress={() => draft.flush().catch(() => {})} accessibilityRole="button" accessibilityLabel="Reintentar guardar venta">
         <Text style={styles.error}>{draft.saveError} Toca para reintentar.</Text>
       </Pressable> : null}
 
-      {categories.length > 0 && (
+      {categories.length > 0 && !q && (
         <ScrollView
           ref={tabsRef}
           horizontal
@@ -478,6 +700,7 @@ export default function SellScreen({ active, onBack }) {
       {q ? (
         <PosCatalogPage key={`search:${q}`} pageKey={scrollKey} width={width}
           products={filtered} title="Resultados" renderCard={renderCard}
+          emptyText={`Sin resultados para «${search.trim()}». Revisa la ortografía o prueba con otra palabra.`}
           onScroll={catalogScroll(scrollKey)} readOffset={readCatalogOffset} contentStyle={gridContentStyle} />
       ) : (
         <FlatList
@@ -554,7 +777,15 @@ export default function SellScreen({ active, onBack }) {
         lines={lines}
         taxRate={taxRate}
         onChangeQty={changeQty}
-        onClearCart={() => draft.clear()}
+        onClearCart={selectedTable ? undefined : () => draft.clear()}
+        tableName={selectedTable?.name || 'Venta directa'}
+        isTable={!!selectedTable}
+        tableTotal={selectedTable ? tableAccountTotal : total}
+        tableSaveTotal={unsavedTotal}
+        onChangeTable={() => { setCartOpen(false); setTablePickerOpen(true); }}
+        onSaveTableOrder={selectedTable && unsavedLines.length ? saveTableItems : undefined}
+        tableSaveBusy={confirming}
+        hideCoupon={!!selectedTable}
         coupon={coupon}
         discount={discount}
         onApplyCoupon={applyCoupon}
@@ -565,13 +796,14 @@ export default function SellScreen({ active, onBack }) {
           setCheckoutOpen(true);
         }}
       />
+      <TablePickerSheet visible={tablePickerOpen} selectedTableId={selectedTable?.id || null} onSelect={selectTable} onClose={() => setTablePickerOpen(false)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  searchButton: { borderRadius: BUTTON_RADIUS,  width: 44, height: 44,  backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  catalogToolbar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, backgroundColor: SCREEN_BACKGROUND, paddingBottom: 16 },
+  searchButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  catalogToolbar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, backgroundColor: SCREEN_BACKGROUND, paddingBottom: 12 },
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND, overflow: 'hidden' },
   center: {
     flex: 1,
@@ -580,18 +812,22 @@ const styles = StyleSheet.create({
     padding: 24,
     backgroundColor: SCREEN_BACKGROUND,
   },
-  search: {
-    backgroundColor: '#E3E3E8',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    height: 38,
-    fontSize: 16,
-    marginHorizontal: 16,
-    marginTop: 0,
-    marginBottom: 8,
-    color: '#000',
-  },
+  searchButtonPressed: { opacity: 0.6 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 12 },
+  searchField: { flex: 1, height: 44, borderRadius: BUTTON_RADIUS, backgroundColor: '#E8E8E5', paddingLeft: 14, paddingRight: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  searchInput: { flex: 1, height: 44, fontSize: 17, color: '#000', padding: 0 },
+  searchClear: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#A1A1A6', alignItems: 'center', justifyContent: 'center' },
+  searchCancel: { fontSize: 15, fontWeight: '600', color: '#111' },
   error: { color: '#FF3B30', fontSize: 13, paddingHorizontal: 16 },
+  cashClosed: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, gap: 8, paddingBottom: 60 },
+  cashBadge: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#E9E9E6', alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  cashTitle: { fontSize: 22, lineHeight: 28, fontWeight: '600', color: '#111', letterSpacing: -0.4, textAlign: 'center' },
+  cashText: { fontSize: 15, lineHeight: 21, color: '#6E6E73', textAlign: 'center' },
+  cashError: { fontSize: 14, color: '#C62828', textAlign: 'center' },
+  cashButton: { marginTop: 16, minHeight: 52, minWidth: 220, paddingHorizontal: 28, borderRadius: BUTTON_RADIUS, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' },
+  cashButtonText: { color: '#fff', fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
+  cashSecondary: { marginTop: 16, minHeight: 48, paddingHorizontal: 24, borderRadius: BUTTON_RADIUS, borderWidth: 1, borderColor: '#D8D8D8', alignItems: 'center', justifyContent: 'center' },
+  cashSecondaryText: { color: '#111', fontSize: 16, fontWeight: '600' },
   // Tabs superiores: altura fija y sin compresión para que nunca
   // se deformen (carga async, nombres largos o rotación).
   // Píldoras de 40pt con feedback instantáneo al tocar (§1).

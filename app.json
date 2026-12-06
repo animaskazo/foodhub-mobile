@@ -30,7 +30,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Permite a FoodHub acceder a tus fotos y videos para actualizar los productos.",
+          "photosPermission": "Permite a FoodHub acceder a tus fotos y videos para tu foto de perfil y los productos.",
           "cameraPermission": false,
           "microphonePermission": false
         }
@@ -39,6 +39,29 @@
         "expo-sensors",
         {
           "motionPermission": "Permite a FoodHub usar el movimiento del teléfono para inclinar el logo de tu negocio."
+        }
+      ],
+      [
+        "expo-widgets",
+        {
+          "widgets": [
+            {
+              "name": "TodaySales",
+              "displayName": "Hoy en FoodHub",
+              "description": "Pedidos del día y total vendido.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium",
+                  "systemLarge",
+                  "accessoryRectangular",
+                  "accessoryCircular",
+                  "accessoryInline"
+                ],
+                "initialLayout": "widgets/TodaySales.js"
+              }
+            }
+          ]
         }
       ]
     ],

@@ -22,8 +22,10 @@ import { Eye, EyeOff } from 'lucide-react-native';
 import { supabase } from '../lib/supabase';
 import { rememberedLogin } from '../lib/rememberedLogin';
 import TiltLogo from '../components/TiltLogo';
+import PinLogin from '../components/PinLogin';
+import { loginErrorMessage, noteLoginCredential } from '../lib/pin';
 
-export default function LoginScreen({ rememberedAccount = null, onForgetAccount }) {
+export default function LoginScreen({ rememberedAccount = null, notice = '', onForgetAccount }) {
   const [useRemembered, setUseRemembered] = useState(!!rememberedAccount);
   const [imageFailed, setImageFailed] = useState(false);
   const remembered = useRemembered && rememberedAccount;
@@ -33,7 +35,10 @@ export default function LoginScreen({ rememberedAccount = null, onForgetAccount 
   const [email, setEmail] = useState(rememberedAccount?.email || '');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(notice);
+  // "¿Olvidaste tu PIN? › Ingresar con contraseña": misma cuenta recordada, formulario con contraseña.
+  const [usePassword, setUsePassword] = useState(false);
+  React.useEffect(() => { if (notice) setError(notice); }, [notice]);
   const openingLink = useRef(false);
 
   const openAccountPage = async (url) => {
@@ -69,45 +74,31 @@ export default function LoginScreen({ rememberedAccount = null, onForgetAccount 
 
   const handleLogin = async () => {
     if (!email.trim() || !password) {
-      setError(remembered ? 'Ingresa tu contraseña.' : 'Ingresa tu correo y contraseña.');
+      setError(remembered ? 'Ingresa tu contraseña.' : 'Ingresa tu correo y tu contraseña o PIN.');
       return;
     }
     setLoading(true);
     setError('');
     try {
-      const { data, error: authError } = await supabase.auth.signInWithPassword({
+      noteLoginCredential(password);
+      const { error: authError } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
       });
       if (authError) throw authError;
-
-      const { data: staff } = await supabase
-        .from('staff')
-        .select('is_active')
-        .eq('id', data.user.id)
-        .maybeSingle();
-      if (staff && staff.is_active === false) {
-        await supabase.auth.signOut();
-        setError('Cuenta desactivada. Habla con tu administrador.');
-        return;
-      }
-      if (data.user?.user_metadata?.must_change_pin === true) {
-        await supabase.auth.signOut();
-        setError('Tienes un PIN pendiente. Cámbialo primero en la versión web.');
-        return;
-      }
+      // Con sesión, la app revisa si la cuenta está activa y si debe crear su PIN (PIN temporal).
     } catch (err) {
-      const message = String(err?.message || '');
-      const connectionError = /fetch failed|failed to fetch|hostname could not be found|network request failed/i.test(message);
-      setError(connectionError
-        ? 'No se pudo conectar con FoodHub. Revisa la conexión del iPhone e inténtalo de nuevo.'
-        : message === 'Invalid login credentials'
-          ? 'Correo o contraseña incorrectos.'
-          : message || 'No se pudo iniciar sesión.');
+      setError(loginErrorMessage(String(err?.message || ''), false));
     } finally {
       setLoading(false);
     }
   };
+
+  // Vendedor recordado: reingreso rápido con su foto y el PIN.
+  if (remembered?.pin && !usePassword) {
+    return <PinLogin account={remembered} notice={error} onChangeAccount={changeAccount}
+      onUsePassword={() => { setUsePassword(true); setError(''); }} />;
+  }
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -128,7 +119,7 @@ export default function LoginScreen({ rememberedAccount = null, onForgetAccount 
                 <Text style={styles.storeName} accessibilityRole="header" accessibilityLabel={`${remembered.storeName || 'Tu negocio'}, ${remembered.email}`}>{remembered.storeName || 'Tu negocio'}</Text>
               </View> : <>
               <Text style={styles.heading} accessibilityRole="header">Inicia sesión</Text>
-              <Text style={styles.description}>Ingresa tu correo y contraseña{ '\n' }para acceder a tu cuenta.</Text>
+              <Text style={styles.description}>Ingresa tu correo y tu contraseña{ '\n' }o PIN para acceder a tu cuenta.</Text>
               </>}
 
               {!remembered && <TextInput
@@ -142,8 +133,8 @@ export default function LoginScreen({ rememberedAccount = null, onForgetAccount 
               />}
 
               <View style={[styles.passwordField, password.length > 0 && styles.inputFilled, focused === 'password' && styles.inputFocused, remembered && styles.rememberedPassword]}>
-                <TextInput ref={passwordInput} style={styles.passwordInput} accessibilityLabel="Contraseña"
-                  value={password} onChangeText={setPassword} placeholder="Contraseña"
+                <TextInput ref={passwordInput} style={styles.passwordInput} accessibilityLabel={remembered ? 'Contraseña' : 'Contraseña o PIN'}
+                  value={password} onChangeText={setPassword} placeholder={remembered ? 'Contraseña' : 'Contraseña o PIN'}
                   placeholderTextColor="#8E8E93" secureTextEntry={!showPassword}
                   autoCapitalize="none" autoCorrect={false} autoComplete="current-password" textContentType="password"
                   onFocus={() => setFocused('password')} onBlur={() => setFocused(null)}

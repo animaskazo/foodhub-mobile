@@ -31,9 +31,10 @@ export default function usePosDraft() {
   const setCoupon = useCallback(value => setField('coupon', value), [setField]);
   const setCustomer = useCallback(value => setField('customer', value), [setField]);
   const setMethod = useCallback(value => setField('method', value), [setField]);
+  const setTable = useCallback(value => setField('table', value), [setField]);
   const flush = useCallback(() => key ? persistPosDraft(key, draftSnapshot(key).value) : Promise.resolve(), [key]);
   const clear = useCallback(() => key ? clearPosDraft(key) : Promise.resolve(), [key]);
   const retry = useCallback(() => { if (key) loadPosDraft(key, true); else setAttempt(value => value + 1); }, [key]);
-  return { ...state.value, setCart, setCoupon, setCustomer, setMethod, flush, clear, retry,
+  return { ...state.value, setCart, setCoupon, setCustomer, setMethod, setTable, flush, clear, retry,
     canDiscard: !!key, loading: !ownerError && !state.loaded, error: ownerError || state.error, saveError: state.saveError };
 }
