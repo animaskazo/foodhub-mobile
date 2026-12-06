@@ -10,6 +10,7 @@ import {
   StyleSheet,
   SectionList,
   Animated,
+  Easing,
   PanResponder,
   Platform,
   AccessibilityInfo,
@@ -22,7 +23,8 @@ import {
   LayoutAnimation,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { ReceiptText, Search, X, Funnel } from 'lucide-react-native';
+import { ReceiptText, Search, X, Funnel, ArrowUp, ArrowDown } from 'lucide-react-native';
+import { ACCENT_BLUE } from '../lib/colors';
 import CartSheet from './CartSheet';
 import DashboardOrderCard from '../components/DashboardOrderCard';
 import OrderStatusSheet from '../components/OrderStatusSheet';
@@ -39,6 +41,9 @@ import {
 } from '../lib/store';
 import { findCachedProductImage } from '../lib/pos';
 import { useOrdersRealtime } from '../lib/useOrdersRealtime';
+import OrderHighlight, { HIGHLIGHT_MS } from '../components/OrderHighlight';
+import { diffOrders, mergeKeepingOlder } from '../lib/orderChanges';
+import { isRemoteChannel, playNewOrderSound } from '../lib/newOrderSound';
 import UserAvatar from '../components/UserAvatar';
 import { useMyProfile } from '../lib/profile';
 import { groupActiveOrders, ORDER_TABS, orderMatchesTab } from '../lib/orderExperience';
@@ -126,8 +131,81 @@ export default function SalesScreen({ active, onProfile }) {
         delete: { type: 'easeOut', property: 'opacity', duration: 200 },
         create: { type: 'easeOut', property: 'opacity', duration: 200 },
       };
-  const animateRemoteChange = React.useRef(null);
-  animateRemoteChange.current = () => LayoutAnimation.configureNext(layoutConfig);
+  // ---- Cambios que llegan por Realtime (otro dispositivo, POS web, tienda online) ----
+  // Reacomodo con LayoutAnimation (nativo, funciona con SectionList). La entrada de la
+  // card nueva y su tinte los hace OrderHighlight, por eso aquí no hay "create".
+  const remoteLayout = reduceMotion
+    ? { duration: 200, delete: { type: 'easeOut', property: 'opacity' } }
+    : { duration: 400, update: { type: 'spring', springDamping: 1 }, delete: { type: 'easeOut', property: 'opacity', duration: 200 } };
+  const [highlights, setHighlights] = useState({});
+  const [newAbove, setNewAbove] = useState({});
+  const ordersRef = React.useRef([]);
+  const loadedOnce = React.useRef(false);
+  const listRefs = React.useRef({});
+  const listOffsets = React.useRef({});
+  const [tabPulse] = useState(() => Object.fromEntries(ORDER_TABS.map(tab => [tab.id, new Animated.Value(0)])));
+  const modeRef = React.useRef(mode);
+  modeRef.current = mode;
+  const reduceRef = React.useRef(reduceMotion);
+  reduceRef.current = reduceMotion;
+  const remoteLayoutRef = React.useRef(remoteLayout);
+  remoteLayoutRef.current = remoteLayout;
+
+  // El chip de la columna adonde llegó o se movió un pedido hace un pulso corto.
+  const pulseTab = id => {
+    const value = tabPulse[id];
+    if (!value) return;
+    value.setValue(0);
+    Animated.sequence([
+      Animated.timing(value, { toValue: 1, duration: 120, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }),
+      Animated.timing(value, { toValue: 0, duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }),
+    ]).start();
+  };
+
+  const showRemoteChanges = (before, next) => {
+    const { added, updated, changed } = diffOrders(before, next);
+    if (!changed) return;
+    LayoutAnimation.configureNext(remoteLayoutRef.current);
+    const at = Date.now();
+    const marks = {};
+    added.forEach(order => { marks[order.id] = { kind: 'new', at }; });
+    updated.forEach(order => { marks[order.id] = { kind: 'updated', at }; });
+    if (Object.keys(marks).length) {
+      setHighlights(current => ({ ...current, ...marks }));
+      setTimeout(() => setHighlights(current => Object.fromEntries(Object.entries(current).filter(([, mark]) => Date.now() - mark.at < HIGHLIGHT_MS))), HIGHLIGHT_MS + 200);
+    }
+    // Columnas que recibieron algo: pulso en el chip; y si esa lista está scrolleada
+    // hacia abajo, la píldora "↑ N nuevos" en vez de mover la lista bajo el dedo.
+    const arrivals = {};
+    [...added, ...updated].forEach(order => ORDER_TABS.forEach(tab => {
+      if (orderMatchesTab(order, tab.id)) arrivals[tab.id] = (arrivals[tab.id] || 0) + 1;
+    }));
+    Object.keys(arrivals).forEach(id => { if (id !== modeRef.current) pulseTab(id); });
+    const newIn = {};
+    added.forEach(order => ORDER_TABS.forEach(tab => { if (orderMatchesTab(order, tab.id)) newIn[tab.id] = (newIn[tab.id] || 0) + 1; }));
+    const above = Object.fromEntries(Object.entries(newIn).filter(([id]) => arrivalHidden(id)));
+    if (Object.keys(above).length) setNewAbove(current => Object.fromEntries(ORDER_TABS.map(tab => [tab.id, (current[tab.id] || 0) + (above[tab.id] || 0)])));
+    // Sonido: solo pedidos que nadie del local ingresó (tienda online, WhatsApp).
+    if (added.some(isRemoteChannel)) playNewOrderSound();
+  };
+
+  // "Listos" va del más nuevo al más antiguo (lo nuevo entra arriba); "Recibidos" y
+  // "En preparación" van del más antiguo al más nuevo (lo nuevo entra abajo).
+  const newestOnTop = id => id === 'ready';
+  const listMetrics = React.useRef({});
+  const [pagerHeight, setPagerHeight] = useState(0);
+  // ¿La zona donde entra lo nuevo está fuera de la vista?
+  const arrivalHidden = id => {
+    const m = listMetrics.current[id] || {};
+    const y = listOffsets.current[id] || 0;
+    return newestOnTop(id) ? y > 120 : (m.content || 0) - y - (m.height || 0) > 120;
+  };
+  const scrollToArrival = id => {
+    const list = listRefs.current[id]?.getScrollResponder?.();
+    if (newestOnTop(id)) list?.scrollTo({ y: 0, animated: !reduceMotion });
+    else list?.scrollToEnd({ animated: !reduceMotion });
+    setNewAbove(current => ({ ...current, [id]: 0 }));
+  };
   const profile = useMyProfile();
   const profileName = profile.name;
   const [organizationId, setOrganizationId] = useState(() => peekMyStore()?.org?.id || null);
@@ -145,18 +223,18 @@ export default function SalesScreen({ active, onProfile }) {
       if (request !== requests.current) return;
       setPrepMinutes(org.prep_time || 0);
       setOrganizationId(org.id);
-      const next = [...new Map([...history, ...open].map(order => [order.id, order])).values()];
-      setOrders(current => {
-        // Un cambio que llega de otro dispositivo se anima igual que uno hecho aquí.
-        if (silent) {
-          const before = new Map(current.map(order => [order.id, order.status]));
-          if (next.some(order => before.has(order.id) && before.get(order.id) !== order.status)
-            || next.some(order => !before.has(order.id))) animateRemoteChange.current?.();
-        }
-        return next;
-      });
-      setHistoryCursor(history[history.length - 1] || null);
-      setHasMore(history.length === 150);
+      let next = [...new Map([...history, ...open].map(order => [order.id, order])).values()];
+      if (silent && loadedOnce.current) {
+        // Conserva lo cargado con "Cargar más" y anima lo que cambió.
+        next = mergeKeepingOlder(ordersRef.current, next, history[history.length - 1]?.created_at);
+        showRemoteChanges(ordersRef.current, next);
+      } else {
+        setHistoryCursor(history[history.length - 1] || null);
+        setHasMore(history.length === 150);
+      }
+      loadedOnce.current = true;
+      ordersRef.current = next;
+      setOrders(next);
     } catch (err) {
       if (request === requests.current && !silent) setError(err.message || 'No se pudieron cargar los pedidos.');
     } finally {
@@ -191,6 +269,8 @@ export default function SalesScreen({ active, onProfile }) {
     LayoutAnimation.configureNext(layoutConfig);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
   };
+
+  React.useEffect(() => { ordersRef.current = orders; }, [orders]);
 
   const handleOrderUpdated = saved => {
     const previous = orders.find(order => order.id === saved.id);
@@ -248,7 +328,17 @@ export default function SalesScreen({ active, onProfile }) {
             </Text>
           </View>
         )}
+        ref={ref => { listRefs.current[mode] = ref; }}
+        onScroll={event => {
+          const y = event.nativeEvent.contentOffset.y;
+          listOffsets.current[mode] = y;
+          if (newAbove[mode] && !arrivalHidden(mode)) setNewAbove(current => ({ ...current, [mode]: 0 }));
+        }}
+        onLayout={event => { listMetrics.current[mode] = { ...listMetrics.current[mode], height: event.nativeEvent.layout.height }; }}
+        onContentSizeChange={(_, height) => { listMetrics.current[mode] = { ...listMetrics.current[mode], content: height }; }}
+        scrollEventThrottle={64}
         renderItem={({ item: o }) => (
+          <OrderHighlight kind={highlights[o.id]?.kind} at={highlights[o.id]?.at} reduceMotion={reduceMotion} from={newestOnTop(mode) ? 'top' : 'bottom'}>
           <DashboardOrderCard
             order={o}
             prepMinutes={prepMinutes}
@@ -256,6 +346,7 @@ export default function SalesScreen({ active, onProfile }) {
             onEditStatus={() => { Keyboard.dismiss(); setStatusOrder(o); }}
             onPress={() => setSelected(o)}
           />
+          </OrderHighlight>
         )}
       />);
   };
@@ -295,7 +386,9 @@ export default function SalesScreen({ active, onProfile }) {
           {ORDER_TABS.map(({ id, label }, index) => <Pressable key={id} onPress={() => goToTab(index)}
             hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: mode === id }}
             style={({ pressed }) => [styles.mode, pressed && { opacity: 0.65 }]}>
-            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.modeText, mode === id && styles.modeTextSelected]}>{label}</Text>
+            <Animated.Text numberOfLines={1} adjustsFontSizeToFit style={[styles.modeText, mode === id && styles.modeTextSelected,
+              reduceMotion ? { opacity: tabPulse[id].interpolate({ inputRange: [0, 1], outputRange: [1, 0.45] }) }
+                : { transform: [{ scale: tabPulse[id].interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) }] }]}>{label}</Animated.Text>
           </Pressable>)}
         </View>
       </View>
@@ -317,16 +410,19 @@ export default function SalesScreen({ active, onProfile }) {
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
+      <View style={{ flex: 1 }} onLayout={event => setPagerHeight(event.nativeEvent.layout.height)}>
       <Animated.FlatList style={{ flex: 1 }} ref={pager} horizontal pagingEnabled bounces={false} directionalLockEnabled
         data={ORDER_TABS} keyExtractor={tab => tab.id} showsHorizontalScrollIndicator={false}
-        initialNumToRender={3} windowSize={3} extraData={{ orders, query, typeFilter, refreshing, loadingMore, hasMore }}
+        initialNumToRender={3} windowSize={3} extraData={{ orders, query, typeFilter, refreshing, loadingMore, hasMore, highlights, newAbove, pagerHeight }}
         getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: Platform.OS !== 'web', listener: event => { pagerOffset.current = event.nativeEvent.contentOffset.x; } })}
         scrollEventThrottle={16} onMomentumScrollEnd={event => {
           const index = Math.max(0, Math.min(2, Math.round(event.nativeEvent.contentOffset.x / width)));
           selectedIndex.current = index; setMode(ORDER_TABS[index].id);
         }}
-        renderItem={({ item }) => <View style={{ width, height: '100%' }} accessibilityElementsHidden={mode !== item.id}>{renderOrders(item.id)}</View>} />
+        renderItem={({ item }) => <View style={{ width, height: pagerHeight || '100%' }} accessibilityElementsHidden={mode !== item.id}>{renderOrders(item.id)}</View>} />
+      {newAbove[mode] > 0 && <NewOrdersPill count={newAbove[mode]} up={newestOnTop(mode)} reduceMotion={reduceMotion} onPress={() => scrollToArrival(mode)} />}
+      </View>
 
       {filterOpen && <OrderFilterSheet value={typeFilter} onChange={setTypeFilter} onClose={() => setFilterOpen(false)} />}
 
@@ -371,7 +467,32 @@ export default function SalesScreen({ active, onProfile }) {
   );
 }
 
+// "↑/↓ N pedidos nuevos": llegó un pedido fuera de la vista; no se mueve la lista bajo
+// el dedo. Entra desde arriba (250 ms, ease-out); con Reducir movimiento, fundido.
+function NewOrdersPill({ count, up, reduceMotion, onPress }) {
+  const enter = React.useRef(new Animated.Value(0)).current;
+  React.useEffect(() => {
+    Animated.timing(enter, { toValue: 1, duration: 250, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }).start();
+  }, [enter]);
+  const label = count === 1 ? '1 pedido nuevo' : `${count} pedidos nuevos`;
+  const Arrow = up ? ArrowUp : ArrowDown;
+  return <Animated.View pointerEvents="box-none" style={[styles.pillWrap, up ? styles.pillTop : styles.pillBottom, { opacity: enter,
+    transform: reduceMotion ? [] : [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [up ? -10 : 10, 0] }) }] }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}. ${up ? 'Ir arriba' : 'Ir abajo'}`}
+      style={({ pressed }) => [styles.pill, pressed && { opacity: 0.8 }]}>
+      <Arrow size={15} color="#fff" strokeWidth={2.4} />
+      <Text style={styles.pillText}>{label}</Text>
+    </Pressable>
+  </Animated.View>;
+}
+
 const styles = StyleSheet.create({
+  pillWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  pillTop: { top: 10 },
+  pillBottom: { bottom: TAB_BAR_CLEARANCE + 8 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: ACCENT_BLUE,
+    shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
+  pillText: { color: '#fff', fontSize: 14, fontWeight: '600' },
   modesScroll: { height: 40, marginHorizontal: 16, marginTop: 16, marginBottom: 12, flexGrow: 0, flexShrink: 0, borderRadius: 20, backgroundColor: '#E3E3DF', overflow: 'hidden' },
   modes: { flex: 1, flexDirection: 'row', padding: 4, gap: 12 },
   modeIndicator: { position: 'absolute', left: 4, top: 4, bottom: 4, backgroundColor: '#fff', borderRadius: 16, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
