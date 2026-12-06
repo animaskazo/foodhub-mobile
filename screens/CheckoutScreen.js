@@ -234,6 +234,7 @@ export default function CheckoutScreen({
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <View style={styles.hero}>
         <Text style={styles.heroLabel}>Total a cobrar</Text>
+        {discount > 0 && <Text style={styles.originalTotal}>{fmtMoney(linesTotal)}</Text>}
         <Text style={styles.heroTotal}>{fmtMoney(charged)}</Text>
         <Text style={styles.heroSub}>
           {count} {count === 1 ? 'producto' : 'productos'}{tip > 0 ? ` · Consumo ${fmtMoney(total)} + propina ${fmtMoney(tip)}` : ''}
@@ -324,6 +325,7 @@ const styles = StyleSheet.create({
   modalDescription: { fontSize: 14, lineHeight: 20, color: '#6E6E73', marginTop: 4, marginBottom: 12 },
   modalErrorSlot: { minHeight: 44 },
   couponSelected: { backgroundColor: '#000' },
+  originalTotal: { fontSize: 18, lineHeight: 24, color: '#8E8E93', textDecorationLine: 'line-through', marginTop: 8 },
   couponApplied: { alignItems: 'center', marginTop: 20 },
   couponPill: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingLeft: 22, paddingRight: 12, borderRadius: 22, backgroundColor: '#65C466', maxWidth: '100%' },
   couponPillPending: { backgroundColor: '#A1A1A6' },
