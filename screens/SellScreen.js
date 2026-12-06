@@ -599,6 +599,7 @@ export default function SellScreen({ active, onBack }) {
         discount={discount}
         couponCode={coupon?.code}
         couponMinTotal={coupon?.min_total || 0}
+        coupon={coupon}
         hideCoupon={!!selectedTable}
         hideDispatch={!!selectedTable}
         tipEnabled={!!selectedTable}
