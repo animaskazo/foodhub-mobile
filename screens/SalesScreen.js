@@ -536,8 +536,8 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: 16, paddingBottom: TAB_BAR_CLEARANCE, flexGrow: 1 },
   // Empty state a pantalla completa: ocupa el espacio libre y centra
   // icono + mensaje (§16: responde qué hay y qué hacer).
-  // Estado vacío en el tercio superior: se ve apenas se entra a la columna.
-  emptyWrap: { flex: 1, alignItems: 'center', paddingTop: 96, paddingBottom: 48, paddingHorizontal: 32 },
+  // Estado vacío centrado verticalmente en el espacio libre de la columna.
+  emptyWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 48, paddingHorizontal: 32 },
   emptyTitle: { fontSize: 19, lineHeight: 24, fontWeight: '600', color: '#1C1C1E', marginTop: 12, textAlign: 'center' },
   emptySub: { fontSize: 15, lineHeight: 21, color: '#6E6E73', textAlign: 'center', marginTop: 6, maxWidth: 290 },
   emptyChips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 16 },
