@@ -67,3 +67,11 @@ test('Un perfil guardado por la versión anterior se sigue leyendo (sin PIN)', a
   assert.equal(restored.email, 'a@b.cl');
   assert.equal(restored.pin, false);
 });
+
+test('Manda la credencial real: un encargado con contraseña no ve el teclado de PIN, un admin con PIN sí', async () => {
+  const { account } = fixture();
+  await account.save({ user, org, staff: { role: 'manager' }, pin: false });
+  assert.equal((await account.read()).pin, false);
+  await account.save({ user, org, staff: { role: 'admin' }, pin: true });
+  assert.equal((await account.read()).pin, true);
+});

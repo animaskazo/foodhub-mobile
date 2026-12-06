@@ -22,9 +22,10 @@ import { Eye, EyeOff } from 'lucide-react-native';
 import { supabase } from '../lib/supabase';
 import { rememberedLogin } from '../lib/rememberedLogin';
 import TiltLogo from '../components/TiltLogo';
-import PinLogin, { loginErrorMessage } from '../components/PinLogin';
+import PinLogin from '../components/PinLogin';
+import { loginErrorMessage, noteLoginCredential } from '../lib/pin';
 
-export default function LoginScreen({ rememberedAccount = null, onForgetAccount }) {
+export default function LoginScreen({ rememberedAccount = null, notice = '', onForgetAccount }) {
   const [useRemembered, setUseRemembered] = useState(!!rememberedAccount);
   const [imageFailed, setImageFailed] = useState(false);
   const remembered = useRemembered && rememberedAccount;
@@ -34,7 +35,10 @@ export default function LoginScreen({ rememberedAccount = null, onForgetAccount 
   const [email, setEmail] = useState(rememberedAccount?.email || '');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(notice);
+  // "¿Olvidaste tu PIN? › Ingresar con contraseña": misma cuenta recordada, formulario con contraseña.
+  const [usePassword, setUsePassword] = useState(false);
+  React.useEffect(() => { if (notice) setError(notice); }, [notice]);
   const openingLink = useRef(false);
 
   const openAccountPage = async (url) => {
@@ -76,23 +80,13 @@ export default function LoginScreen({ rememberedAccount = null, onForgetAccount 
     setLoading(true);
     setError('');
     try {
-      const { data, error: authError } = await supabase.auth.signInWithPassword({
+      noteLoginCredential(password);
+      const { error: authError } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
       });
       if (authError) throw authError;
-
-      const { data: staff } = await supabase
-        .from('staff')
-        .select('is_active')
-        .eq('id', data.user.id)
-        .maybeSingle();
-      if (staff && staff.is_active === false) {
-        await supabase.auth.signOut();
-        setError('Cuenta desactivada. Habla con tu administrador.');
-        return;
-      }
-      // PIN temporal (must_change_pin): la app muestra "Crea tu PIN" apenas hay sesión.
+      // Con sesión, la app revisa si la cuenta está activa y si debe crear su PIN (PIN temporal).
     } catch (err) {
       setError(loginErrorMessage(String(err?.message || ''), false));
     } finally {
@@ -101,7 +95,10 @@ export default function LoginScreen({ rememberedAccount = null, onForgetAccount 
   };
 
   // Vendedor recordado: reingreso rápido con su foto y el PIN.
-  if (remembered?.pin) return <PinLogin account={remembered} onChangeAccount={changeAccount} />;
+  if (remembered?.pin && !usePassword) {
+    return <PinLogin account={remembered} notice={error} onChangeAccount={changeAccount}
+      onUsePassword={() => { setUsePassword(true); setError(''); }} />;
+  }
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>

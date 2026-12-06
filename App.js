@@ -1,6 +1,6 @@
 import { SCREEN_BACKGROUND } from './lib/surfaces';
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, Text, Pressable } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams, usePathname } from 'expo-router';
@@ -10,6 +10,7 @@ import { getMyStore, clearStoreCache, peekMyStore } from './lib/store';
 import { isAdminRole } from './lib/roles';
 import BusinessProfile from './components/BusinessProfile';
 import CreatePin from './components/CreatePin';
+import { takeLoginMethod } from './lib/pin';
 import TabBar from './components/TabBar';
 import LoginScreen from './screens/LoginScreen';
 import { rememberedLogin } from './lib/rememberedLogin';
@@ -35,6 +36,10 @@ export default function App() {
   // Rol del usuario: decide la interfaz. Administradores ven todo; el resto, Vender y Pedidos.
   const [role, setRole] = useState(() => peekMyStore()?.staff?.role || null);
   const [profileOpen, setProfileOpen] = useState(false);
+  // Mensaje para la pantalla de ingreso (p. ej. cuenta desactivada) y error al cargar el negocio.
+  const [loginNotice, setLoginNotice] = useState('');
+  const [storeError, setStoreError] = useState('');
+  const [storeAttempt, setStoreAttempt] = useState(0);
   const sellerLanded = useRef(false);
   const [storeName, setStoreName] = useState('');
   const [storeLogo, setStoreLogo] = useState(null);
@@ -65,36 +70,55 @@ export default function App() {
   useEffect(() => {
     if (!session) return;
     let current = true;
+    setStoreError('');
     getMyStore()
       .then(async ({ user, org, staff }) => {
         if (!current || user.id !== session.user.id) return;
+        // Cuenta desactivada por el administrador: se cierra la sesión antes de mostrar nada.
+        if (staff?.is_active === false) {
+          setLoginNotice('Cuenta desactivada. Habla con tu administrador.');
+          await supabase.auth.signOut();
+          return;
+        }
+        setLoginNotice('');
         setRole(staff?.role || 'cashier');
         setStoreName(org.name);
         setStoreLogo(org.logo_url || null);
-        if (user.user_metadata?.must_change_pin === true) return;
-        const account = await rememberedLogin.save({ user, org, staff });
+        // La metadata va en la sesión (se actualiza al crear el PIN); la del caché puede estar vieja.
+        if (session.user?.user_metadata?.must_change_pin === true) return;
+        const method = takeLoginMethod();
+        const previous = method === null ? await rememberedLogin.read() : null;
+        const pin = method ?? (previous?.userId === user.id ? previous.pin : undefined);
+        const account = await rememberedLogin.save({ user, org, staff, pin });
         if (current && account) setRememberedAccount(account);
       })
-      .catch(() => {
+      .catch(err => {
         if (!current) return;
         setStoreName('');
         setStoreLogo(null);
+        setStoreError(/sin local|no encontrado|PGRST116/i.test(String(err?.message || ''))
+          ? 'Tu usuario no tiene un local asignado. Habla con tu administrador.'
+          : 'No se pudo cargar tu negocio. Revisa la conexión.');
       });
     return () => { current = false; };
-  }, [session]);
+  }, [session, storeAttempt]);
 
   if (checking) {
     return <LoginSkeleton />;
   }
 
-  if (!session) return <LoginScreen rememberedAccount={rememberedAccount} onForgetAccount={() => setRememberedAccount(null)} />;
+  if (!session) return <LoginScreen rememberedAccount={rememberedAccount} notice={loginNotice}
+    onForgetAccount={() => setRememberedAccount(null)} />;
 
-  // Primer ingreso con PIN temporal: crear el PIN propio antes de usar la app (como en la web).
+  if (!role) return <View style={[styles.body, styles.center]}>
+    {storeError ? <StoreError message={storeError} onRetry={() => setStoreAttempt(n => n + 1)} /> : <ActivityIndicator color="#8E8E93" />}
+  </View>;
+
+  // Primer ingreso con PIN temporal (lo genera el admin al crear o resetear al vendedor):
+  // crear el PIN propio antes de usar la app, como en la web.
   if (session.user?.user_metadata?.must_change_pin === true) {
     return <SafeAreaProvider><CreatePin name={session.user.user_metadata?.full_name} /></SafeAreaProvider>;
   }
-
-  if (!role) return <View style={[styles.body, styles.center]}><ActivityIndicator color="#8E8E93" /></View>;
 
   if (!isAdminRole(role)) {
     const handleLogout = async () => {
@@ -146,6 +170,14 @@ export default function App() {
   );
 }
 
+function StoreError({ message, onRetry }) {
+  return <View style={styles.storeError}>
+    <Text style={styles.storeErrorText}>{message}</Text>
+    <Pressable onPress={onRetry} accessibilityRole="button" style={styles.storeErrorButton}><Text style={styles.storeErrorButtonText}>Reintentar</Text></Pressable>
+    <Pressable onPress={() => supabase.auth.signOut()} accessibilityRole="button" style={styles.storeErrorLink}><Text style={styles.storeErrorLinkText}>Cerrar sesión</Text></Pressable>
+  </View>;
+}
+
 // El vendedor entra directo a Vender una vez por sesión; al volver queda en Pedidos.
 function SellerLanding({ focused, landed }) {
   useEffect(() => {
@@ -157,6 +189,12 @@ function SellerLanding({ focused, landed }) {
 }
 
 const styles = StyleSheet.create({
+  storeError: { alignItems: 'center', paddingHorizontal: 32, gap: 12 },
+  storeErrorText: { fontSize: 16, lineHeight: 22, color: '#3A3A3C', textAlign: 'center' },
+  storeErrorButton: { minHeight: 48, paddingHorizontal: 28, borderRadius: 24, backgroundColor: '#111', alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+  storeErrorButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  storeErrorLink: { minHeight: 44, justifyContent: 'center' },
+  storeErrorLinkText: { fontSize: 15, fontWeight: '600', color: '#6E6E73' },
   container: { flex: 1, backgroundColor: '#fff' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   body: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
