@@ -390,13 +390,13 @@ export default function SalesScreen({ active, onProfile }) {
       </View>} />
       <View style={styles.modesScroll} onLayout={event => setMenuWidth(event.nativeEvent.layout.width)} {...selectorDrag.panHandlers}>
         <View style={styles.modes} accessibilityRole="tablist">
-          <Animated.View pointerEvents="none" style={[styles.modeIndicator, { width: (menuWidth - 32) / 3,
-            transform: [{ translateX: scrollX.interpolate({ inputRange: [0, width * 2], outputRange: [0, ((menuWidth - 32) / 3 + 12) * 2], extrapolate: 'clamp' }) }] }]} />
+          <Animated.View pointerEvents="none" style={[styles.modeIndicator, { width: (menuWidth - 16) / 3,
+            transform: [{ translateX: scrollX.interpolate({ inputRange: [0, width * 2], outputRange: [0, ((menuWidth - 16) / 3 + 4) * 2], extrapolate: 'clamp' }) }] }]} />
           {ORDER_TABS.map(({ id, label }, index) => <Pressable key={id} onPress={() => goToTab(index)}
             hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: mode === id }}
             accessibilityValue={{ text: `${tabCounts[id] ?? 0} pedidos` }}
             style={({ pressed }) => [styles.mode, pressed && { opacity: 0.65 }]}>
-            <Animated.Text numberOfLines={1} adjustsFontSizeToFit style={[styles.modeText, mode === id && styles.modeTextSelected,
+            <Animated.Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.modeText, styles.modeLabel, mode === id && styles.modeTextSelected,
               reduceMotion ? { opacity: tabPulse[id].interpolate({ inputRange: [0, 1], outputRange: [1, 0.45] }) }
                 : { transform: [{ scale: tabPulse[id].interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) }] }]}>{label}</Animated.Text>
             <View style={[styles.modeCount, tabCounts[id] > 0 && (mode === id ? styles.modeCountSelected : styles.modeCountActive)]}>
@@ -507,10 +507,13 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
   pillText: { color: '#fff', fontSize: 14, fontWeight: '600' },
   modesScroll: { height: 40, marginHorizontal: 16, marginTop: 16, marginBottom: 12, flexGrow: 0, flexShrink: 0, borderRadius: 20, backgroundColor: '#E3E3DF', overflow: 'hidden' },
-  modes: { flex: 1, flexDirection: 'row', padding: 4, gap: 12 },
+  // Segmentos pegados (gap 4): cada pestaña tiene el ancho del indicador blanco,
+  // así la etiqueta y su número quedan siempre dentro del foco.
+  modes: { flex: 1, flexDirection: 'row', padding: 4, gap: 4 },
   modeIndicator: { position: 'absolute', left: 4, top: 4, bottom: 4, backgroundColor: '#fff', borderRadius: 16, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
-  mode: { borderRadius: 16, flex: 1, minWidth: 0, minHeight: 32, flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-  modeCount: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
+  mode: { borderRadius: 16, flex: 1, minWidth: 0, minHeight: 32, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  modeLabel: { flexShrink: 1 },
+  modeCount: { flexShrink: 0, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
   modeCountActive: { backgroundColor: '#D1D1CC' }, modeCountSelected: { backgroundColor: '#1C1C1E' },
   modeCountText: { fontSize: 11, lineHeight: 13, fontWeight: '700', color: '#1C1C1E', fontVariant: ['tabular-nums'] },
   modeText: { fontSize: 12, lineHeight: 15, fontWeight: '600', color: '#000' }, modeTextSelected: { color: '#000' },
