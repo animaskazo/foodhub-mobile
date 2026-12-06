@@ -140,5 +140,5 @@ const TodaySales = (props, environment) => {
 };
 
 export default createWidget('TodaySales', TodaySales, {
-  day: '', revenue: 0, orders: 0, business: '', updatedAt: null, signedOut: false, channels: [], recent: [],
+  day: '', revenue: 0, orders: 0, business: '', updatedAt: '', signedOut: false, channels: [], recent: [],
 });
