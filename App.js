@@ -11,6 +11,8 @@ import { isAdminRole } from './lib/roles';
 import BusinessProfile from './components/BusinessProfile';
 import CreatePin from './components/CreatePin';
 import { takeLoginMethod } from './lib/pin';
+import { refreshTodayWidget, clearTodayWidget } from './lib/todayWidget';
+import { useOrdersRealtime } from './lib/useOrdersRealtime';
 import TabBar from './components/TabBar';
 import LoginScreen from './screens/LoginScreen';
 import { rememberedLogin } from './lib/rememberedLogin';
@@ -40,6 +42,8 @@ export default function App() {
   const [loginNotice, setLoginNotice] = useState('');
   const [storeError, setStoreError] = useState('');
   const [storeAttempt, setStoreAttempt] = useState(0);
+  // Negocio conectado, para alimentar el widget "Hoy en FoodHub".
+  const [widgetStore, setWidgetStore] = useState(null);
   const sellerLanded = useRef(false);
   const [storeName, setStoreName] = useState('');
   const [storeLogo, setStoreLogo] = useState(null);
@@ -56,6 +60,8 @@ export default function App() {
       setSession(s);
       if (!s) {
         clearStoreCache();
+        clearTodayWidget();
+        setWidgetStore(null);
         setRole(null);
         setProfileOpen(false);
         sellerLanded.current = false;
@@ -82,6 +88,8 @@ export default function App() {
         }
         setLoginNotice('');
         setRole(staff?.role || 'cashier');
+        const { branchIds } = await getMyStore();
+        if (current) setWidgetStore({ organizationId: org.id, branchIds, business: org.name });
         setStoreName(org.name);
         setStoreLogo(org.logo_url || null);
         // La metadata va en la sesión (se actualiza al crear el PIN); la del caché puede estar vieja.
@@ -102,6 +110,16 @@ export default function App() {
       });
     return () => { current = false; };
   }, [session, storeAttempt]);
+
+  // Widget: al cargar el negocio, al volver a la app y con cada cambio de pedidos o pagos.
+  useEffect(() => { if (widgetStore) refreshTodayWidget(widgetStore); }, [widgetStore]);
+  useOrdersRealtime({
+    organizationId: widgetStore?.organizationId,
+    enabled: !!widgetStore,
+    onChange: () => widgetStore && refreshTodayWidget(widgetStore),
+    debounceMs: 1500,
+    fallbackMs: 5 * 60 * 1000,
+  });
 
   if (checking) {
     return <LoginSkeleton />;

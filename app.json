@@ -40,6 +40,29 @@
         {
           "motionPermission": "Permite a FoodHub usar el movimiento del teléfono para inclinar el logo de tu negocio."
         }
+      ],
+      [
+        "expo-widgets",
+        {
+          "widgets": [
+            {
+              "name": "TodaySales",
+              "displayName": "Hoy en FoodHub",
+              "description": "Pedidos del día y total vendido.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium",
+                  "systemLarge",
+                  "accessoryRectangular",
+                  "accessoryCircular",
+                  "accessoryInline"
+                ],
+                "initialLayout": "widgets/TodaySales.js"
+              }
+            }
+          ]
+        }
       ]
     ],
     "scheme": "foodhub-mobile"
