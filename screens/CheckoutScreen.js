@@ -1,5 +1,6 @@
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import CouponSheet from '../components/CouponSheet';
+import TipAmountSheet from '../components/TipAmountSheet';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import ScreenHeader from '../components/ScreenHeader';
 import React, { useEffect, useRef, useState } from 'react';
@@ -107,7 +108,7 @@ function AppliedCoupon({ code, discount, coupon, minTotal, subtotal, busy, onRem
 
 // Propina de la cuenta de mesa: 10% sugerido y preseleccionado; se puede
 // quitar o cambiar por otro monto. Un toque elige, como el medio de pago.
-function TipGroup({ mode, onMode, suggested, custom, onCustom, busy, inputRef, error }) {
+function TipGroup({ mode, onMode, suggested, custom, busy, error }) {
   const options = [
     { id: 'none', label: 'Sin propina', detail: fmtMoney(0) },
     { id: 'suggested', label: '10%', detail: fmtMoney(suggested) },
@@ -126,12 +127,6 @@ function TipGroup({ mode, onMode, suggested, custom, onCustom, busy, inputRef, e
         </TouchableOpacity>;
       })}
     </View>
-    {mode === 'custom' && <View style={styles.tipInputRow}>
-      <Text style={styles.tipCurrency}>$</Text>
-      <TextInput ref={inputRef} value={custom} onChangeText={text => onCustom(text.replace(/\D/g, '').slice(0, 7))}
-        placeholder="0" placeholderTextColor="#A1A1A6" keyboardType="number-pad" returnKeyType="done" autoFocus
-        editable={!busy} style={styles.tipInput} accessibilityLabel="Monto de la propina" />
-    </View>}
     {error ? <Text style={styles.tipError} accessibilityLiveRegion="polite">{error}</Text> : null}
   </View>;
 }
@@ -161,7 +156,7 @@ export default function CheckoutScreen({
   couponMinTotal = 0,
   // Cupón aplicado (type: 'percentage' | 'fixed', value) para describir el descuento.
   coupon = null,
-  // Cobro de cuenta de mesa: sin cupón, despacho fijo y total de la cuenta.
+  // Cobro de cuenta de mesa: despacho fijo y total de la cuenta (el cupón aplica a toda la cuenta).
   hideCoupon = false,
   hideDispatch = false,
   totalOverride,
@@ -177,11 +172,14 @@ export default function CheckoutScreen({
   const compact = useWindowDimensions().width < 380;
   const busy = confirming;
   const linesTotal = lines.reduce((acc, l) => acc + l.price * l.qty, 0);
-  const total = totalOverride ?? Math.max(0, linesTotal - Math.round(Number(discount) || 0));
+  // Base antes del cupón: la cuenta de la mesa o las líneas de la venta directa.
+  const baseTotal = totalOverride ?? linesTotal;
+  const total = Math.max(0, baseTotal - Math.round(Number(discount) || 0));
   const count = lines.reduce((acc, l) => acc + l.qty, 0);
   const [tipMode, setTipMode] = useState('suggested');
   const [customTip, setCustomTip] = useState('');
-  const tipInput = useRef(null);
+  // "Otro monto" se escribe en su propia hoja: el teclado tapaba el campo bajo las opciones.
+  const [tipSheet, setTipSheet] = useState(false);
   const suggested = suggestedTip(total);
   const tip = !tipEnabled ? 0 : tipMode === 'suggested' ? suggested : tipMode === 'custom' ? Number(customTip) || 0 : 0;
   // Evita errores de tipeo: la propina no puede superar el consumo.
@@ -192,9 +190,9 @@ export default function CheckoutScreen({
   const paymentDisabled = busy || !dispatch || !method || (!!couponCode && discount <= 0) || !!tipError;
 
   const handleTipMode = (id) => {
-    if (id === tipMode) { if (id === 'custom') tipInput.current?.focus(); return; }
+    if (id === 'custom') { Keyboard.dismiss(); setTipSheet(true); return; }
+    if (id === tipMode) return;
     Haptics.selectionAsync().catch(() => {});
-    if (id !== 'custom') Keyboard.dismiss();
     setTipMode(id);
   };
 
@@ -233,13 +231,13 @@ export default function CheckoutScreen({
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <View style={styles.hero}>
         <Text style={styles.heroLabel}>Total a cobrar</Text>
-        {discount > 0 && <Text style={styles.originalTotal}>{fmtMoney(linesTotal)}</Text>}
+        {discount > 0 && <Text style={styles.originalTotal}>{fmtMoney(baseTotal)}</Text>}
         <Text style={styles.heroTotal}>{fmtMoney(charged)}</Text>
         <Text style={styles.heroSub}>
           {count} {count === 1 ? 'producto' : 'productos'}{tip > 0 ? ` · Consumo ${fmtMoney(total)} + propina ${fmtMoney(tip)}` : ''}
         </Text>
         {!hideCoupon && couponCode ? <AppliedCoupon code={couponCode} discount={discount} coupon={coupon}
-          minTotal={couponMinTotal} subtotal={linesTotal} busy={busy} onRemove={onRemoveCoupon} /> : null}
+          minTotal={couponMinTotal} subtotal={baseTotal} busy={busy} onRemove={onRemoveCoupon} /> : null}
       </View>
 
       {/* Opciones abajo, cerca de Confirmar: el pulgar las alcanza y el monto
@@ -247,7 +245,7 @@ export default function CheckoutScreen({
       <View style={styles.options}>
       {!hideDispatch && <ChoiceGroup title="Tipo de despacho" options={DISPATCH} selected={dispatch} onSelect={handleDispatch} busy={busy} />}
       {tipEnabled && <TipGroup mode={tipMode} onMode={handleTipMode} suggested={suggested} custom={customTip}
-        onCustom={setCustomTip} busy={busy} inputRef={tipInput} error={tipError} />}
+        busy={busy} error={tipError} />}
       <ChoiceGroup title="Medio de pago" options={METHODS} selected={method} onSelect={handleMethod} busy={busy} last />
       </View>
       </ScrollView>
@@ -277,6 +275,9 @@ export default function CheckoutScreen({
       </View>
       </View>
 
+      {tipSheet && <TipAmountSheet initial={tipMode === 'custom' ? customTip : ''} consumption={total}
+        onClose={() => setTipSheet(false)}
+        onDone={value => { Haptics.selectionAsync().catch(() => {}); setCustomTip(value); setTipMode('custom'); setTipSheet(false); }} />}
       {!hideCoupon && couponOpen && <CouponSheet initialCode={couponCode || ''} onClose={() => setCouponOpen(false)} onApply={onApplyCoupon} />}
 
     </View>

@@ -243,6 +243,8 @@ export default function SellScreen({ active, onBack }) {
   const unsavedTotal = unsavedLines.reduce((sum, line) => sum + line.price * line.qty, 0);
   // Cuenta de la mesa: lo ya enviado a cocina más lo que se está agregando.
   const tableAccountTotal = tableOrders.reduce((sum, order) => sum + (Number(order.total) || 0), 0) + unsavedTotal;
+  // En una mesa, el cupón se aplica a toda la cuenta.
+  const checkoutDiscount = selectedTable ? calcCouponDiscount(coupon, tableAccountTotal) : discount;
 
   // Productos aún no enviados a cocina que acompañan el cambio de contexto.
   const carriedCart = carry => Object.fromEntries(carry.map(({ orderId, ...line }) => [line.key || line.id, { ...line, savedQty: 0 }]));
@@ -352,7 +354,7 @@ export default function SellScreen({ active, onBack }) {
 
   const applyCoupon = async (code) => {
     const { org } = await getMyStore();
-    const fresh = await validateCoupon(org.id, code, linesTotal);
+    const fresh = await validateCoupon(org.id, code, selectedTable ? tableAccountTotal : linesTotal);
     setCoupon(fresh);
     setError('');
   };
@@ -495,9 +497,8 @@ export default function SellScreen({ active, onBack }) {
           openOrders = await getOpenPosOrdersForTable(selectedTable.id);
         }
         if (!openOrders.length) throw new Error('La cuenta de esta mesa ya no tiene pedidos abiertos.');
-        const tableTotal = openOrders.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
-        await payOpenPosTableOrders(openOrders, method, tip);
-        order = { id: openOrders[0].id, order_number: openOrders[0].order_number, total: tableTotal, tip };
+        const paid = await payOpenPosTableOrders(openOrders, method, tip, coupon);
+        order = { id: openOrders[0].id, order_number: openOrders[0].order_number, total: paid.total, tip };
         setTableOrders([]);
         setSelectedTable(null);
         setDraftTable(null);
@@ -596,11 +597,10 @@ export default function SellScreen({ active, onBack }) {
         onConfirm={charge}
         confirming={confirming}
         error={error}
-        discount={discount}
+        discount={checkoutDiscount}
         couponCode={coupon?.code}
         couponMinTotal={coupon?.min_total || 0}
         coupon={coupon}
-        hideCoupon={!!selectedTable}
         hideDispatch={!!selectedTable}
         tipEnabled={!!selectedTable}
         dispatch={selectedTable ? 'local' : dispatch}
