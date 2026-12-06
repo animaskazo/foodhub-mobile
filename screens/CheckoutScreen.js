@@ -30,14 +30,14 @@ const DISPATCH = [
   { id: 'pickup', label: 'Retiro', Icon: ShoppingBag },
   { id: 'local', label: 'Local', Icon: Store },
   // Bloqueado hasta implementar el envío (flota propia / Uber Direct).
-  { id: 'delivery', label: 'Delivery', Icon: Truck, locked: true, note: 'Pronto' },
+  { id: 'delivery', label: 'Delivery', Icon: Truck, locked: true },
 ];
 
 function ChoiceGroup({ title, options, selected, onSelect, busy, last = false }) {
   return <View style={{ marginBottom: last ? 0 : 20 }}>
       <Text style={styles.section}>{title}</Text>
       <View style={styles.methods}>
-        {options.map(({ id, label, Icon, locked, note }) => {
+        {options.map(({ id, label, Icon, locked }) => {
           const active = selected === id && !locked;
           return (
             <TouchableOpacity
@@ -48,7 +48,7 @@ function ChoiceGroup({ title, options, selected, onSelect, busy, last = false })
               activeOpacity={0.7}
               accessibilityRole="radio"
               accessibilityState={{ checked: active, disabled: busy || locked }}
-              accessibilityLabel={locked ? `${label}, ${note ? `${note.toLowerCase()}, ` : ''}no disponible` : label}
+              accessibilityLabel={locked ? `${label}, no disponible` : label}
               style={[styles.method, active && styles.methodActive, locked && styles.methodLocked]}
             >
               <View
@@ -62,7 +62,6 @@ function ChoiceGroup({ title, options, selected, onSelect, busy, last = false })
               <Text style={[styles.methodText, active && styles.methodTextActive, locked && styles.methodTextLocked]}>
                 {label}
               </Text>
-              {locked && note ? <Text style={styles.methodNote}>{note}</Text> : null}
             </TouchableOpacity>
           );
         })}
@@ -407,7 +406,6 @@ const styles = StyleSheet.create({
   methodLocked: { backgroundColor: '#F2F2F0' },
   checkLocked: { backgroundColor: 'transparent', borderColor: 'transparent' },
   methodTextLocked: { color: '#8E8E93' },
-  methodNote: { fontSize: 11, fontWeight: '500', color: '#8E8E93', marginTop: -2 },
   methodTextActive: { color: '#fff' },
   tipOption: { paddingVertical: 16, gap: 4 },
   tipLabel: { fontSize: 15, fontWeight: '700', color: '#000' },
