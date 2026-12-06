@@ -180,7 +180,6 @@ export default function ProductEditorScreen() {
             <View style={s.groupHeading}><TextInput style={[s.input, s.groupNameInput, s.grow]} value={group.name} editable={!busy} onChangeText={value => updateGroup(group.id, g => ({ ...g, name: value }))} maxLength={80} placeholder="Nombre del grupo" accessibilityLabel="Nombre del grupo de variantes" />
               <Pressable accessibilityRole="button" accessibilityLabel={`Quitar grupo ${group.name}`} disabled={busy} style={s.iconButton} onPress={() => Alert.alert('Quitar grupo', `¿Quitar ${group.name || 'este grupo'} y sus opciones del producto?`, [{ text: 'Cancelar', style: 'cancel' }, { text: 'Quitar', style: 'destructive', onPress: () => update('groups', draft.groups.filter(g => g.id !== group.id)) }])}><Trash2 size={18} color="#737373" /></Pressable>
             </View>
-            <View style={s.switchRow}><Text style={s.rowLabel}>Selección obligatoria</Text><Switch value={group.required} disabled={busy} onValueChange={required => updateGroup(group.id, g => ({ ...g, required }))} trackColor={{ false: '#E5E5EA', true: '#000' }} thumbColor="#fff" accessibilityLabel={`Selección obligatoria de ${group.name}`} /></View>
             <View style={s.optionLabels}><Text style={s.optionColumnLabel}>Opción</Text><Text style={s.priceColumnLabel}>Precio</Text><View style={{ width: 44 }} /></View>
             {group.options.map(option => <View key={option.id} style={s.optionRow}>
               <TextInput style={[s.input, s.grow]} value={option.name} editable={!busy} onChangeText={value => editOption(group.id, option.id, 'name', value)} maxLength={80} placeholder="Variante" accessibilityLabel="Nombre de la variante" />
@@ -190,7 +189,7 @@ export default function ProductEditorScreen() {
             <Action label="Agregar variante" disabled={busy} onPress={() => updateGroup(group.id, g => ({ ...g, options: [...g.options, { id: randomUUID(), name: '', price: draft.price || '0' }] }))} />
           </View>)}
           {!draft.groups.length && <View style={s.emptyVariants}><Text style={s.emptyTitle}>Un producto, distintas opciones</Text><Text style={s.hint}>Agrega tamaños, sabores u otras variantes.</Text></View>}
-          <Action label="Agregar grupo de variantes" disabled={busy} onPress={() => update('groups', [...draft.groups, { id: randomUUID(), name: '', required: false, options: [{ id: randomUUID(), name: '', price: draft.price || '0' }] }])} />
+          <Action label="Agregar grupo de variantes" disabled={busy} onPress={() => update('groups', [...draft.groups, { id: randomUUID(), name: '', required: true, options: [{ id: randomUUID(), name: '', price: draft.price || '0' }] }])} />
         </View>
         <Section title="Categorías" description="Elige dónde aparecerá en tu catálogo.">
           <View style={s.categoryList}>{loaded.categories.length ? loaded.categories.map(category => {

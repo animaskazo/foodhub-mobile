@@ -244,7 +244,7 @@ test('Variantes importadas varias veces se muestran una vez con el precio más r
   assert.deepEqual(price.productPrice({ base_price: 12900, variant_groups: [
     { name: 'Variantes', variant_options: [{ name: 'Mediana', price_modifier: -2000 }] },
     { name: ' variantes ', variant_options: [{ name: 'Mediana', price_modifier: -1999 }] },
-  ] }), { price: 10900, isFrom: true });
+  ] }), { price: 10900, isFrom: false });
 });
 
 test('El selector muestra precios completos y conserva grupos diferentes y opciones activas', async () => {
@@ -262,7 +262,7 @@ test('El selector muestra precios completos y conserva grupos diferentes y opcio
   assert.equal(size.options.length, 3);
   assert.deepEqual(size.options.map(option => variants.variantProductPrice(12900, groups, {}, 'size', option)), [12900, 16900, 20900]);
   assert.equal(variants.variantProductPrice(12900, groups, { sauce: 'salsa' }, 'size', size.options[1]), 17400);
-  assert.deepEqual(variants.mergeVariantSelection({}, groups), { size: 'a' });
+  assert.deepEqual(variants.mergeVariantSelection({}, groups), { size: 'a', sauce: 'salsa' });
   assert.equal(variants.normalizeVariantGroups([
     { name: 'Opciones', variant_options: [{ name: 'Tamaño', price_modifier: 0 }] },
     { name: 'Opciones', variant_options: [{ name: 'Sabor', price_modifier: 0 }] },
@@ -304,4 +304,19 @@ test('Los casos de pago del card distinguen el saldo pendiente del cobro complet
     assert.equal(result.canRegister,false);
   }
   assert.equal(display.paymentCardPresentation({key:'pending'}, 'confirmed', false).canRegister,false);
+});
+
+test('Variantes: siempre obligatorias y por defecto la más barata', async () => {
+  const variants = await moduleFrom(source('lib/productVariants.js'));
+  const groups = variants.normalizeVariantGroups([
+    { id: 'size', name: 'Tamaño', is_required: false, variant_options: [
+      { id: 'big', name: 'Familiar', price_modifier: 3000, sort_order: 0 },
+      { id: 'small', name: 'Individual', price_modifier: -1000, sort_order: 1 },
+      { id: 'mid', name: 'Mediana', price_modifier: 0, sort_order: 2 },
+    ] },
+  ]);
+  assert.equal(groups[0].required, true);
+  assert.deepEqual(variants.mergeVariantSelection({}, groups), { size: 'small' });
+  // Lo que ya eligió el usuario se respeta.
+  assert.deepEqual(variants.mergeVariantSelection({ size: 'big' }, groups), { size: 'big' });
 });
