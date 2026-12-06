@@ -1,19 +1,20 @@
-import { Divider, HStack, Spacer, Text, VStack } from '@expo/ui/swift-ui';
-import { containerBackground, font, foregroundStyle, lineLimit, minimumScaleFactor, monospacedDigit, padding } from '@expo/ui/swift-ui/modifiers';
+import { Circle, Divider, Gauge, HStack, Image, RoundedRectangle, Spacer, Text, VStack, ZStack } from '@expo/ui/swift-ui';
+import { containerBackground, font, foregroundStyle, frame, gaugeStyle, lineLimit, minimumScaleFactor, monospacedDigit, opacity, padding, tint, widgetURL } from '@expo/ui/swift-ui/modifiers';
 import { createWidget } from 'expo-widgets';
 import { PlatformColor } from 'react-native';
 
 /**
- * Widget "Hoy en FoodHub": pedidos del día y total vendido, en todos los tamaños:
+ * Widget "Hoy en FoodHub": lo vendido hoy y los pedidos en curso, en todos los tamaños:
  * pantalla de inicio (pequeño, mediano, grande; el pequeño también en StandBy) y
- * pantalla bloqueada (rectangular, circular, en línea).
+ * pantalla bloqueada (rectangular, circular, en línea). Al tocarlo abre Pedidos.
  *
  * El widget no consulta Supabase (WidgetKit no permite trabajo asíncrono aquí):
  * la app le entrega los datos con updateTimeline cuando cambian (lib/todayWidget.js).
  * Esta función corre aislada en la extensión: sin hooks ni nada declarado fuera de ella.
  *
  * props: { day, revenue, orders, business, updatedAt, signedOut,
- *          channels: [{ label, orders, revenue }], recent: [{ number, total, status, time }] }
+ *          channels: [{ label, orders, revenue }], active: { received, preparing, ready },
+ *          hours: [{ h, revenue }] }
  */
 const TodaySales = (props, environment) => {
   'widget';
@@ -26,7 +27,9 @@ const TodaySales = (props, environment) => {
   const revenue = fresh ? props.revenue : 0;
   const orders = fresh ? props.orders : 0;
   const channels = fresh ? (props.channels || []) : [];
-  const recent = fresh ? (props.recent || []) : [];
+  const hours = fresh ? (props.hours || []) : [];
+  const active = fresh && props.active ? props.active : { received: 0, preparing: 0, ready: 0 };
+  const inProgress = (active.received || 0) + (active.preparing || 0) + (active.ready || 0);
   const ordersLabel = `${orders} ${orders === 1 ? 'pedido' : 'pedidos'}`;
   const ticket = orders ? revenue / orders : 0;
   const business = props.business || 'FoodHub';
@@ -35,110 +38,143 @@ const TodaySales = (props, environment) => {
     : !fresh || !updated ? 'Abre FoodHub para actualizar'
     : `Actualizado ${pad(updated.getHours())}:${pad(updated.getMinutes())}`;
 
+  // Azul de FoodHub como único acento; los estados usan los colores de la app.
+  const BLUE = '#1D4ED8';
+  const STATUS = [
+    { key: 'received', label: 'Por aceptar', one: 'por aceptar', color: PlatformColor('systemGray3') },
+    { key: 'preparing', label: 'En cocina', one: 'en cocina', color: PlatformColor('systemOrange') },
+    { key: 'ready', label: 'Listos', one: 'listo', many: 'listos', color: PlatformColor('systemGreen') },
+  ];
+  const open = widgetURL('foodhub-mobile:///?section=sales');
   const background = containerBackground(PlatformColor('systemBackground'), 'widget');
   const secondary = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
   const tertiary = foregroundStyle({ type: 'hierarchical', style: 'tertiary' });
+  const caption = [font({ textStyle: 'caption' }), secondary];
   const amount = size => [font({ size, weight: 'bold', design: 'rounded' }), monospacedDigit(), lineLimit(1), minimumScaleFactor(0.5)];
+  const dot = (color, size = 8) => <Circle modifiers={[foregroundStyle(color), frame({ width: size, height: size })]} />;
   const family = environment.widgetFamily;
 
   // ---- Pantalla bloqueada ----
   if (family === 'accessoryInline') {
-    return <Text modifiers={[background]}>{props.signedOut ? 'FoodHub' : `${money(revenue)} · ${ordersLabel}`}</Text>;
+    return <Text modifiers={[background, open]}>{props.signedOut ? 'FoodHub' : `${money(revenue)} · ${ordersLabel}`}</Text>;
   }
   if (family === 'accessoryCircular') {
-    return <VStack spacing={0} modifiers={[background]}>
-      <Text modifiers={amount(22)}>{`${orders}`}</Text>
-      <Text modifiers={[font({ size: 10, weight: 'medium' }), lineLimit(1)]}>{orders === 1 ? 'pedido' : 'pedidos'}</Text>
-    </VStack>;
+    return <Gauge value={orders ? inProgress / orders : 0}
+      currentValueLabel={<Text modifiers={amount(20)}>{`${inProgress}`}</Text>}
+      modifiers={[gaugeStyle('circularCapacity'), background, open]}>
+      <Text>en curso</Text>
+    </Gauge>;
   }
   if (family === 'accessoryRectangular') {
-    return <VStack alignment="leading" spacing={1} modifiers={[background]}>
-      <Text modifiers={[font({ textStyle: 'caption', weight: 'semibold' }), lineLimit(1)]}>Hoy · {business}</Text>
+    return <VStack alignment="leading" spacing={1} modifiers={[background, open]}>
+      <Text modifiers={[font({ textStyle: 'caption', weight: 'semibold' }), lineLimit(1)]}>FoodHub · hoy</Text>
       <Text modifiers={[font({ textStyle: 'headline', weight: 'bold', design: 'rounded' }), monospacedDigit(), lineLimit(1), minimumScaleFactor(0.6)]}>{money(revenue)}</Text>
-      <Text modifiers={[font({ textStyle: 'caption' }), lineLimit(1)]}>{ordersLabel}</Text>
+      <Text modifiers={[font({ textStyle: 'caption' }), lineLimit(1)]}>{inProgress ? `${ordersLabel} · ${inProgress} en curso` : ordersLabel}</Text>
     </VStack>;
   }
 
-  const header = <HStack>
+  // Encabezado: marca + negocio + "Hoy".
+  const header = <HStack spacing={6}>
+    <ZStack>
+      <RoundedRectangle cornerRadius={4} modifiers={[foregroundStyle(BLUE), frame({ width: 16, height: 16 })]} />
+      <Image systemName="fork.knife" size={9} color="#FFFFFF" />
+    </ZStack>
     <Text modifiers={[font({ textStyle: family === 'systemSmall' ? 'caption' : 'subheadline', weight: 'semibold' }), lineLimit(1)]}>{business}</Text>
     <Spacer />
-    <Text modifiers={[font({ textStyle: 'caption' }), secondary]}>Hoy</Text>
+    <Text modifiers={caption}>Hoy</Text>
   </HStack>;
+  const footerText = <Text modifiers={[font({ textStyle: 'caption2' }), tertiary, lineLimit(1)]}>{footer}</Text>;
 
-  // ---- Grande: totales + por canal + últimos pedidos ----
+  // ---- Grande: total, venta por hora, canales y estados ----
   if (family === 'systemLarge' || family === 'systemExtraLarge') {
-    return <VStack alignment="leading" spacing={10} modifiers={[background, padding({ all: 4 })]}>
+    const top = Math.max(1, ...hours.map(item => item.revenue));
+    const best = Math.max(1, ...channels.map(channel => channel.revenue));
+    return <VStack alignment="leading" spacing={10} modifiers={[background, open, padding({ all: 4 })]}>
       {header}
-      <HStack alignment="bottom" spacing={12}>
+      <HStack alignment="bottom">
         <VStack alignment="leading" spacing={2}>
-          <Text modifiers={[font({ textStyle: 'caption' }), secondary]}>Total vendido</Text>
+          <Text modifiers={caption}>Vendido hoy</Text>
           <Text modifiers={amount(34)}>{money(revenue)}</Text>
         </VStack>
         <Spacer />
         <VStack alignment="trailing" spacing={2}>
-          <Text modifiers={[font({ textStyle: 'caption' }), secondary]}>Pedidos</Text>
+          <Text modifiers={caption}>Pedidos</Text>
           <Text modifiers={amount(34)}>{`${orders}`}</Text>
         </VStack>
       </HStack>
-      <Text modifiers={[font({ textStyle: 'caption' }), secondary, monospacedDigit()]}>{orders ? `Ticket promedio ${money(ticket)}` : 'Sin ventas todavía'}</Text>
+      {hours.length ? <HStack alignment="bottom" spacing={6}>
+        {hours.map((item, index) => <VStack key={item.h} spacing={3}>
+          <RoundedRectangle cornerRadius={4} modifiers={[foregroundStyle(BLUE), opacity(index === hours.length - 1 ? 1 : 0.25),
+            frame({ height: Math.max(3, Math.round(44 * item.revenue / top)) }), frame({ maxWidth: 1000 })]} />
+          <Text modifiers={[font({ size: 9 }), tertiary, monospacedDigit()]}>{item.h}</Text>
+        </VStack>)}
+      </HStack> : null}
       <Divider />
-      <Text modifiers={[font({ textStyle: 'caption', weight: 'semibold' }), secondary]}>Por canal</Text>
-      {channels.length ? channels.slice(0, 4).map(channel => <HStack key={channel.label}>
-        <Text modifiers={[font({ textStyle: 'subheadline' })]}>{channel.label}</Text>
-        <Text modifiers={[font({ textStyle: 'caption' }), tertiary]}>{` ${channel.orders}`}</Text>
-        <Spacer />
-        <Text modifiers={[font({ textStyle: 'subheadline', weight: 'semibold' }), monospacedDigit()]}>{money(channel.revenue)}</Text>
-      </HStack>) : <Text modifiers={[font({ textStyle: 'subheadline' }), tertiary]}>—</Text>}
+      {channels.length ? channels.slice(0, 3).map(channel => <HStack key={channel.label} spacing={8}>
+        <Text modifiers={[font({ textStyle: 'subheadline' }), lineLimit(1), frame({ width: 58, alignment: 'leading' })]}>{channel.label}</Text>
+        <Gauge value={channel.revenue / best} modifiers={[gaugeStyle('linearCapacity'), tint(BLUE)]} />
+        <Text modifiers={[font({ textStyle: 'subheadline', weight: 'semibold' }), monospacedDigit(), lineLimit(1), frame({ width: 78, alignment: 'trailing' })]}>{money(channel.revenue)}</Text>
+      </HStack>) : <Text modifiers={[font({ textStyle: 'subheadline' }), tertiary]}>Sin ventas todavía</Text>}
       <Divider />
-      <Text modifiers={[font({ textStyle: 'caption', weight: 'semibold' }), secondary]}>Últimos pedidos</Text>
-      {recent.length ? recent.slice(0, 3).map(order => <HStack key={order.number}>
-        <Text modifiers={[font({ textStyle: 'subheadline', weight: 'semibold' }), monospacedDigit()]}>{`#${order.number}`}</Text>
-        <Text modifiers={[font({ textStyle: 'caption' }), secondary, lineLimit(1)]}>{` ${order.time} · ${order.status}`}</Text>
-        <Spacer />
-        <Text modifiers={[font({ textStyle: 'subheadline' }), monospacedDigit()]}>{money(order.total)}</Text>
-      </HStack>) : <Text modifiers={[font({ textStyle: 'subheadline' }), tertiary]}>—</Text>}
+      <HStack>
+        {STATUS.map((status, index) => <HStack key={status.key} spacing={5}>
+          {index ? <Spacer /> : null}
+          {dot(status.color, 7)}
+          <Text modifiers={[font({ textStyle: 'footnote' }), monospacedDigit(), lineLimit(1)]}>
+            {`${active[status.key] || 0} ${(active[status.key] || 0) === 1 ? status.one : (status.many || status.one)}`}
+          </Text>
+        </HStack>)}
+      </HStack>
       <Spacer />
-      <Text modifiers={[font({ textStyle: 'caption2' }), tertiary, lineLimit(1)]}>{footer}</Text>
+      {footerText}
     </VStack>;
   }
 
-  // ---- Mediano ----
+  // ---- Mediano: total a la izquierda, pedidos en curso a la derecha ----
   if (family === 'systemMedium') {
-    return <VStack alignment="leading" spacing={0} modifiers={[background, padding({ all: 4 })]}>
+    return <VStack alignment="leading" spacing={0} modifiers={[background, open, padding({ all: 4 })]}>
       {header}
       <Spacer />
-      <HStack alignment="bottom" spacing={16}>
+      <HStack alignment="center" spacing={14}>
         <VStack alignment="leading" spacing={2}>
-          <Text modifiers={[font({ textStyle: 'caption' }), secondary]}>Total vendido</Text>
-          <Text modifiers={amount(30)}>{money(revenue)}</Text>
+          <Text modifiers={caption}>Vendido hoy</Text>
+          <Text modifiers={amount(28)}>{money(revenue)}</Text>
+          <Text modifiers={[font({ textStyle: 'footnote' }), secondary, monospacedDigit(), lineLimit(1)]}>
+            {orders ? `${ordersLabel} · ticket ${money(ticket)}` : ordersLabel}
+          </Text>
         </VStack>
         <Spacer />
-        <VStack alignment="trailing" spacing={2}>
-          <Text modifiers={[font({ textStyle: 'caption' }), secondary]}>Pedidos</Text>
-          <Text modifiers={amount(30)}>{`${orders}`}</Text>
+        <Divider />
+        <VStack alignment="leading" spacing={6} modifiers={[frame({ width: 116 })]}>
+          {STATUS.map(status => <HStack key={status.key} spacing={7}>
+            {dot(status.color)}
+            <Text modifiers={[font({ textStyle: 'footnote' }), lineLimit(1)]}>{status.label}</Text>
+            <Spacer />
+            <Text modifiers={[font({ textStyle: 'footnote', weight: 'bold' }), monospacedDigit()]}>{`${active[status.key] || 0}`}</Text>
+          </HStack>)}
         </VStack>
       </HStack>
       <Spacer />
-      <HStack>
-        <Text modifiers={[font({ textStyle: 'caption2' }), tertiary, lineLimit(1)]}>{footer}</Text>
-        <Spacer />
-        {orders ? <Text modifiers={[font({ textStyle: 'caption2' }), secondary, monospacedDigit()]}>{`Ticket ${money(ticket)}`}</Text> : null}
-      </HStack>
+      {footerText}
     </VStack>;
   }
 
   // ---- Pequeño (y StandBy) ----
-  return <VStack alignment="leading" spacing={0} modifiers={[background, padding({ all: 2 })]}>
+  return <VStack alignment="leading" spacing={0} modifiers={[background, open, padding({ all: 2 })]}>
     {header}
     <Spacer />
-    <Text modifiers={[font({ textStyle: 'caption' }), secondary]}>Total vendido</Text>
-    <Text modifiers={amount(28)}>{money(revenue)}</Text>
+    <Text modifiers={caption}>Vendido hoy</Text>
+    <Text modifiers={amount(26)}>{money(revenue)}</Text>
     <Text modifiers={[font({ textStyle: 'subheadline', weight: 'semibold' }), monospacedDigit()]}>{ordersLabel}</Text>
     <Spacer />
-    <Text modifiers={[font({ textStyle: 'caption2' }), tertiary, lineLimit(2)]}>{footer}</Text>
+    {inProgress && fresh ? <HStack spacing={5}>
+      {dot(PlatformColor('systemOrange'), 7)}
+      <Text modifiers={[font({ textStyle: 'caption', weight: 'semibold' }), foregroundStyle(PlatformColor('systemOrange'))]}>{`${inProgress} en curso`}</Text>
+    </HStack> : footerText}
   </VStack>;
 };
 
 export default createWidget('TodaySales', TodaySales, {
   day: '', revenue: 0, orders: 0, business: '', updatedAt: '', signedOut: false, channels: [], recent: [],
+  active: { received: 0, preparing: 0, ready: 0 }, hours: [],
 });

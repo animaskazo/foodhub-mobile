@@ -31,3 +31,20 @@ test('El día nuevo parte en cero', () => {
   const s = emptyDay({ revenue: 9, orders: 2, business: 'X', channels: [{}], recent: [{}] }, new Date('2026-12-07T00:00:00'));
   assert.deepEqual([s.day, s.revenue, s.orders, s.channels.length, s.recent.length, s.business], ['2026-12-07', 0, 0, 0, 0, 'X']);
 });
+
+test('Pedidos en curso por columna', () => {
+  const s = summarizeToday([o('1', 1, 'pending'), o('2', 1, 'confirmed'), o('3', 1, 'preparing'), o('4', 1, 'ready'), o('5', 1, 'delivered'), o('6', 1, 'cancelled')], { now: new Date('2026-12-06T19:00:00') });
+  assert.deepEqual(s.active, { received: 2, preparing: 1, ready: 1 });
+});
+
+test('Venta por hora: últimas 8 horas hasta la actual', () => {
+  const s = summarizeToday([
+    { id: 'a', total: 1000, status: 'ready', created_at: '2026-12-06T13:10:00' },
+    { id: 'b', total: 500, status: 'pending', created_at: '2026-12-06T13:40:00' },
+    { id: 'c', total: 700, status: 'cancelled', created_at: '2026-12-06T14:00:00' },
+    { id: 'd', total: 300, status: 'ready', created_at: '2026-12-06T18:05:00' },
+  ], { now: new Date('2026-12-06T18:30:00') });
+  assert.deepEqual(s.hours.map(x => x.h), ['11', '12', '13', '14', '15', '16', '17', '18']);
+  assert.deepEqual(s.hours.map(x => x.revenue), [0, 0, 1500, 0, 0, 0, 0, 300]);
+  assert.deepEqual(emptyDay(s, new Date('2026-12-07T00:00:00')).active, { received: 0, preparing: 0, ready: 0 });
+});
