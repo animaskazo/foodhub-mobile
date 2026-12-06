@@ -63,7 +63,8 @@
             }
           ]
         }
-      ]
+      ],
+      "expo-background-task"
     ],
     "scheme": "foodhub-mobile"
   }

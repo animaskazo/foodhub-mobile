@@ -12,6 +12,7 @@ import BusinessProfile from './components/BusinessProfile';
 import CreatePin from './components/CreatePin';
 import { takeLoginMethod } from './lib/pin';
 import { refreshTodayWidget, clearTodayWidget } from './lib/todayWidget';
+import { startWidgetBackgroundRefresh, stopWidgetBackgroundRefresh } from './lib/widgetBackgroundTask';
 import { useOrdersRealtime } from './lib/useOrdersRealtime';
 import TabBar from './components/TabBar';
 import LoginScreen from './screens/LoginScreen';
@@ -61,6 +62,7 @@ export default function App() {
       if (!s) {
         clearStoreCache();
         clearTodayWidget();
+        stopWidgetBackgroundRefresh();
         setWidgetStore(null);
         setRole(null);
         setProfileOpen(false);
@@ -112,7 +114,11 @@ export default function App() {
   }, [session, storeAttempt]);
 
   // Widget: al cargar el negocio, al volver a la app y con cada cambio de pedidos o pagos.
-  useEffect(() => { if (widgetStore) refreshTodayWidget(widgetStore); }, [widgetStore]);
+  useEffect(() => {
+    if (!widgetStore) return;
+    refreshTodayWidget(widgetStore);
+    startWidgetBackgroundRefresh();
+  }, [widgetStore]);
   useOrdersRealtime({
     organizationId: widgetStore?.organizationId,
     enabled: !!widgetStore,
