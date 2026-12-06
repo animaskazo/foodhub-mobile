@@ -89,7 +89,7 @@ export default function App() {
         setLoginNotice('');
         setRole(staff?.role || 'cashier');
         const { branchIds } = await getMyStore();
-        if (current) setWidgetStore({ organizationId: org.id, branchIds, business: org.name });
+        if (current) setWidgetStore({ organizationId: org.id, branchIds, business: org.name, logo: org.logo_url || null });
         setStoreName(org.name);
         setStoreLogo(org.logo_url || null);
         // La metadata va en la sesión (se actualiza al crear el PIN); la del caché puede estar vieja.

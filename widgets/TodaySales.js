@@ -1,5 +1,5 @@
 import { Circle, Divider, Gauge, HStack, Image, RoundedRectangle, Spacer, Text, VStack, ZStack } from '@expo/ui/swift-ui';
-import { containerBackground, font, foregroundStyle, frame, gaugeStyle, lineLimit, minimumScaleFactor, monospacedDigit, opacity, padding, tint, widgetURL } from '@expo/ui/swift-ui/modifiers';
+import { clipShape, containerBackground, font, foregroundStyle, frame, gaugeStyle, lineLimit, minimumScaleFactor, monospacedDigit, opacity, padding, resizable, tint, widgetURL } from '@expo/ui/swift-ui/modifiers';
 import { createWidget } from 'expo-widgets';
 import { PlatformColor } from 'react-native';
 
@@ -12,7 +12,7 @@ import { PlatformColor } from 'react-native';
  * la app le entrega los datos con updateTimeline cuando cambian (lib/todayWidget.js).
  * Esta función corre aislada en la extensión: sin hooks ni nada declarado fuera de ella.
  *
- * props: { day, revenue, orders, business, updatedAt, signedOut,
+ * props: { day, revenue, orders, business, logo (ruta local del logo), updatedAt, signedOut,
  *          channels: [{ label, orders, revenue }], active: { received, preparing, ready },
  *          hours: [{ h, revenue }] }
  */
@@ -75,10 +75,12 @@ const TodaySales = (props, environment) => {
 
   // Encabezado: marca + negocio + "Hoy".
   const header = <HStack spacing={6}>
-    <ZStack>
-      <RoundedRectangle cornerRadius={4} modifiers={[foregroundStyle(BLUE), frame({ width: 16, height: 16 })]} />
-      <Image systemName="fork.knife" size={9} color="#FFFFFF" />
-    </ZStack>
+    {props.logo
+      ? <Image uiImage={props.logo} modifiers={[resizable(), frame({ width: 16, height: 16 }), clipShape('roundedRectangle', 4)]} />
+      : <ZStack>
+        <RoundedRectangle cornerRadius={4} modifiers={[foregroundStyle(BLUE), frame({ width: 16, height: 16 })]} />
+        <Image systemName="fork.knife" size={9} color="#FFFFFF" />
+      </ZStack>}
     <Text modifiers={[font({ textStyle: family === 'systemSmall' ? 'caption' : 'subheadline', weight: 'semibold' }), lineLimit(1)]}>{business}</Text>
     <Spacer />
     <Text modifiers={caption}>Hoy</Text>
@@ -175,6 +177,6 @@ const TodaySales = (props, environment) => {
 };
 
 export default createWidget('TodaySales', TodaySales, {
-  day: '', revenue: 0, orders: 0, business: '', updatedAt: '', signedOut: false, channels: [], recent: [],
+  day: '', revenue: 0, orders: 0, business: '', logo: '', updatedAt: '', signedOut: false, channels: [], recent: [],
   active: { received: 0, preparing: 0, ready: 0 }, hours: [],
 });
