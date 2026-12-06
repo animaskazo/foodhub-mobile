@@ -18,8 +18,6 @@ import {
   Pressable,
   Keyboard,
   Alert,
-  LayoutAnimation,
-  AccessibilityInfo,
 } from 'react-native';
 import { Search, X, ShoppingBag, UtensilsCrossed, Lock } from 'lucide-react-native';
 import CashRegister from '../components/CashRegister';
@@ -129,13 +127,8 @@ export default function SellScreen({ active, onBack }) {
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInputRef = useRef(null);
-  // La barra crece o se recoge con un resorte sin rebote (§4); con
-  // "Reducir movimiento" el cambio es inmediato (§14).
-  const animateToolbar = () => {
-    AccessibilityInfo.isReduceMotionEnabled().then(reduced => {
-      if (!reduced) LayoutAnimation.configureNext({ duration: 280, update: { type: 'spring', springDamping: 1 }, create: { type: 'easeInEaseOut', property: 'opacity' }, delete: { type: 'easeInEaseOut', property: 'opacity' } });
-    }).catch(() => {});
-  };
+  // Sin LayoutAnimation (botaba la app en Release con Fabric): el cambio es inmediato.
+  const animateToolbar = () => {};
   const openSearch = () => {
     if (searchOpen) { searchInputRef.current?.focus(); return; }
     animateToolbar();

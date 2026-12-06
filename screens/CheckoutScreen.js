@@ -16,7 +16,6 @@ import {
   useWindowDimensions,
   Animated,
   Easing,
-  LayoutAnimation,
   AccessibilityInfo,
   Pressable,
 } from 'react-native';
@@ -89,7 +88,6 @@ function AppliedCoupon({ code, discount, coupon, minTotal, subtotal, busy, onRem
   const caption = pending ? `Compra mínima de ${fmtMoney(minTotal)} para usarlo` : describeCoupon(coupon, discount);
   const remove = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    LayoutAnimation.configureNext({ duration: 200, delete: { type: 'easeOut', property: 'opacity' }, update: { type: 'easeOut' } });
     onRemove?.();
   };
   return <Animated.View style={[styles.couponApplied, { opacity: enter,

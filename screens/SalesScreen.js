@@ -20,7 +20,6 @@ import {
   Pressable,
   Keyboard,
   ActivityIndicator,
-  LayoutAnimation,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { ReceiptText, Search, X, Funnel, ArrowUp, ArrowDown } from 'lucide-react-native';
@@ -123,20 +122,10 @@ export default function SalesScreen({ active, onProfile }) {
   const [selected, setSelected] = useState(null);
   const [statusOrder, setStatusOrder] = useState(null);
   const [error, setError] = useState('');
-  const layoutConfig = reduceMotion
-    ? { duration: 200, delete: { type: 'easeOut', property: 'opacity' }, create: { type: 'easeOut', property: 'opacity' } }
-    : {
-        duration: 380,
-        update: { type: 'spring', springDamping: 1 },
-        delete: { type: 'easeOut', property: 'opacity', duration: 200 },
-        create: { type: 'easeOut', property: 'opacity', duration: 200 },
-      };
   // ---- Cambios que llegan por Realtime (otro dispositivo, POS web, tienda online) ----
-  // Reacomodo con LayoutAnimation (nativo, funciona con SectionList). La entrada de la
-  // card nueva y su tinte los hace OrderHighlight, por eso aquí no hay "create".
-  const remoteLayout = reduceMotion
-    ? { duration: 200, delete: { type: 'easeOut', property: 'opacity' } }
-    : { duration: 400, update: { type: 'spring', springDamping: 1 }, delete: { type: 'easeOut', property: 'opacity', duration: 200 } };
+  // Sin LayoutAnimation: en la nueva arquitectura (Fabric) junto a SectionList botaba la
+  // app en Release (EXC_BAD_ACCESS en RCTMountingManager). La card nueva o actualizada
+  // se marca con OrderHighlight (Animated, hilo nativo), que sí es seguro.
   const [highlights, setHighlights] = useState({});
   const [newAbove, setNewAbove] = useState({});
   const ordersRef = React.useRef([]);
@@ -148,8 +137,6 @@ export default function SalesScreen({ active, onProfile }) {
   modeRef.current = mode;
   const reduceRef = React.useRef(reduceMotion);
   reduceRef.current = reduceMotion;
-  const remoteLayoutRef = React.useRef(remoteLayout);
-  remoteLayoutRef.current = remoteLayout;
 
   // El chip de la columna adonde llegó o se movió un pedido hace un pulso corto.
   const pulseTab = id => {
@@ -165,7 +152,6 @@ export default function SalesScreen({ active, onProfile }) {
   const showRemoteChanges = (before, next) => {
     const { added, updated, changed } = diffOrders(before, next);
     if (!changed) return;
-    LayoutAnimation.configureNext(remoteLayoutRef.current);
     const at = Date.now();
     const marks = {};
     added.forEach(order => { marks[order.id] = { kind: 'new', at }; });
@@ -261,12 +247,8 @@ export default function SalesScreen({ active, onProfile }) {
     finally { setLoadingMore(false); }
   };
 
-  // Cuando un pedido cambia de estado y sale de su columna, se desvanece y los de abajo
-  // suben a ocupar su lugar. LayoutAnimation corre en el hilo nativo (Core Animation),
-  // funciona con SectionList y no agrega dependencias nativas. Con "Reducir movimiento"
-  // solo se desvanece: los de abajo se reubican sin desplazarse.
+  // Al cambiar de estado: solo confirmación háptica (ver nota de LayoutAnimation arriba).
   const animateStatusChange = () => {
-    LayoutAnimation.configureNext(layoutConfig);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
   };
 
