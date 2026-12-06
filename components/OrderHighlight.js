@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { ACCENT_BLUE } from '../lib/colors';
 
@@ -7,6 +7,19 @@ const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 export const HIGHLIGHT_MS = 3000;
 const ENTER_WINDOW_MS = 600;
 const LABELS = { new: 'Nuevo', updated: 'Actualizado' };
+const HighlightContext = createContext(null);
+
+// Etiqueta «Nuevo»/«Actualizado» dentro de la card, junto al número de pedido (dentro
+// de sus bordes: la lista con scroll recorta lo que sobresale). Se apaga con el tinte.
+export function HighlightBadge() {
+  const highlight = useContext(HighlightContext);
+  if (!highlight) return null;
+  return <Animated.View style={[styles.badge, { opacity: highlight.opacity }]}
+    accessible accessibilityLabel={highlight.kind === 'new' ? 'Pedido nuevo' : 'Pedido actualizado'}>
+    <View style={styles.dot} />
+    <Text style={styles.badgeText} maxFontSizeMultiplier={1.4} numberOfLines={1}>{LABELS[highlight.kind] || LABELS.updated}</Text>
+  </Animated.View>;
+}
 
 /**
  * Marca una card que cambió por Realtime (pedido nuevo o cambio de estado hecho en
@@ -62,21 +75,18 @@ export default function OrderHighlight({ kind, at, reduceMotion, from = 'top', c
     ],
   } : null;
 
-  return <Animated.View style={motion}>
-    {children}
-    <Animated.View pointerEvents="none" style={[styles.tint, { opacity: tint }]} />
-    <Animated.View pointerEvents="none" style={[styles.badge, { opacity: tint }]}
-      accessible accessibilityLabel={kind === 'new' ? 'Pedido nuevo' : 'Pedido actualizado'}>
-      <View style={styles.dot} />
-      <Text style={styles.badgeText} maxFontSizeMultiplier={1.4}>{LABELS[kind] || LABELS.updated}</Text>
+  return <HighlightContext.Provider value={{ kind, opacity: tint }}>
+    <Animated.View style={motion}>
+      {children}
+      <Animated.View pointerEvents="none" style={[styles.tint, { opacity: tint }]} />
     </Animated.View>
-  </Animated.View>;
+  </HighlightContext.Provider>;
 }
 
 const styles = StyleSheet.create({
   // Misma geometría que la card (radio 16, margen inferior 16).
   tint: { ...StyleSheet.absoluteFill, bottom: 16, borderRadius: 16, backgroundColor: 'rgba(6,73,217,0.07)', borderWidth: 1.5, borderColor: 'rgba(6,73,217,0.45)' },
-  badge: { position: 'absolute', top: -9, right: 14, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, height: 20, borderRadius: 10, backgroundColor: ACCENT_BLUE },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, minHeight: 22, borderRadius: 11, backgroundColor: ACCENT_BLUE, flexShrink: 0 },
   dot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: '#fff' },
   badgeText: { color: '#fff', fontSize: 11, fontWeight: '700', letterSpacing: 0.2 },
 });
