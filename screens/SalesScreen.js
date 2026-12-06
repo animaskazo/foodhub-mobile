@@ -22,7 +22,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { ReceiptText, Search, X, Funnel, ArrowUp, ArrowDown } from 'lucide-react-native';
+import { Search, X, Funnel, ArrowUp, ArrowDown, Inbox, CookingPot, HandPlatter, SearchX, ChevronRight } from 'lucide-react-native';
 import { ACCENT_BLUE } from '../lib/colors';
 import CartSheet from './CartSheet';
 import DashboardOrderCard from '../components/DashboardOrderCard';
@@ -47,6 +47,11 @@ import UserAvatar from '../components/UserAvatar';
 import { useMyProfile } from '../lib/profile';
 import { groupActiveOrders, ORDER_TABS, orderMatchesTab } from '../lib/orderExperience';
 import { groupOrdersByMonth } from '../lib/orderGroups';
+import { countActive, emptyStateFor, daySummaryText } from '../lib/emptyStates';
+import { summarizeToday } from '../lib/todaySummary';
+import { isAdminRole } from '../lib/roles';
+
+const EMPTY_ICONS = { received: Inbox, preparing: CookingPot, ready: HandPlatter, noResults: SearchX };
 
 function detailDate(iso) {
   const d = new Date(iso);
@@ -266,6 +271,42 @@ export default function SalesScreen({ active, onProfile }) {
   const q = query.trim().toLowerCase();
   const filteredFor = tab => orders.filter(order => orderMatchesTab(order, tab) && orderMatchesFilter(order, typeFilter) && (!q ||
     String(order.order_number || '').toLowerCase().includes(q) || (order.customer_name || '').toLowerCase().includes(q)));
+  // Número de pedidos activos por columna (pestañas y atajos del estado vacío).
+  const tabCounts = useMemo(() => countActive(orders, order => orderMatchesFilter(order, typeFilter)), [orders, typeFilter]);
+  // Resumen del día: solo para administradores.
+  const showDaySummary = isAdminRole(peekMyStore()?.staff?.role);
+  const daySummary = useMemo(() => {
+    if (!showDaySummary) return null;
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    const today = orders.filter(order => new Date(order.created_at) >= start);
+    return today.length ? daySummaryText(summarizeToday(today), fmtMoney) : null;
+  }, [orders, showDaySummary]);
+  const clearFilters = () => { setQuery(''); setTypeFilter('all'); };
+  const renderEmpty = tab => {
+    const empty = emptyStateFor(tab, tabCounts, { query: query.trim(), filtered: typeFilter !== 'all' });
+    const Icon = EMPTY_ICONS[empty.kind] || Inbox;
+    return (
+      <View style={styles.emptyWrap}>
+        <Icon size={40} color="#A1A1A6" strokeWidth={1.75} />
+        <Text style={styles.emptyTitle} accessibilityRole="header">{empty.title}</Text>
+        <Text style={styles.emptySub}>{empty.text}</Text>
+        {(empty.shortcuts.length > 0 || empty.clearFilters) && <View style={styles.emptyChips}>
+          {empty.shortcuts.map(shortcut => <Pressable key={shortcut.tab} accessibilityRole="button"
+            accessibilityLabel={`Ver ${shortcut.label}`}
+            onPress={() => goToTab(ORDER_TABS.findIndex(option => option.id === shortcut.tab))}
+            style={({ pressed }) => [styles.emptyChip, pressed && { opacity: 0.6 }]}>
+            <Text style={styles.emptyChipText}>{shortcut.label}</Text>
+            <ChevronRight size={14} color="#8E8E93" strokeWidth={2.25} />
+          </Pressable>)}
+          {empty.clearFilters && <Pressable accessibilityRole="button" onPress={clearFilters}
+            style={({ pressed }) => [styles.emptyChip, pressed && { opacity: 0.6 }]}>
+            <Text style={styles.emptyChipText}>Quitar filtros</Text>
+          </Pressable>}
+        </View>}
+        {!empty.clearFilters && daySummary && <Text style={styles.emptyDay}>{daySummary}</Text>}
+      </View>
+    );
+  };
   const renderOrders = mode => {
     const filtered = filteredFor(mode);
     const sections = mode === 'ready' ? groupOrdersByMonth(filtered) : groupActiveOrders(filtered);
@@ -282,21 +323,7 @@ export default function SalesScreen({ active, onProfile }) {
             onRefresh={() => load(true)}
           />
         }
-        ListEmptyComponent={
-          <View style={styles.emptyWrap}>
-            <View style={styles.emptyIcon}>
-              <ReceiptText size={32} color="#8E8E93" />
-            </View>
-            <Text style={styles.emptyTitle}>
-              {q || typeFilter !== 'all' ? 'Sin resultados' : mode === 'received' ? 'Sin pedidos recibidos' : mode === 'preparing' ? 'Sin pedidos en preparación' : mode === 'ready' ? 'Sin pedidos listos' : 'Sin pedidos finalizados'}
-            </Text>
-            <Text style={styles.emptySub}>
-              {typeFilter !== 'all' ? `No hay pedidos de tipo ${filterLabel.toLowerCase()}${q ? ' que coincidan con tu búsqueda' : ' en este estado'}.` : q
-                ? `No hay coincidencias para “${query.trim()}”.`
-                : mode === 'received' ? 'Aquí aparecerán los pedidos nuevos y programados.' : mode === 'preparing' ? 'Los pedidos aparecerán aquí al iniciar su preparación.' : mode === 'ready' ? 'Aquí aparecerán los pedidos ya entregados.' : 'Los pedidos entregados, anulados y reembolsados aparecerán aquí.'}
-            </Text>
-          </View>
-        }
+        ListEmptyComponent={renderEmpty(mode)}
         ListFooterComponent={['ready', 'history'].includes(mode) && hasMore ? <Pressable onPress={loadMore} disabled={loadingMore}
           accessibilityRole="button" accessibilityLabel="Cargar más pedidos del historial" style={styles.more}>
           {loadingMore ? <ActivityIndicator color="#111" /> : <Text style={styles.modeText}>Cargar más pedidos</Text>}
@@ -367,10 +394,14 @@ export default function SalesScreen({ active, onProfile }) {
             transform: [{ translateX: scrollX.interpolate({ inputRange: [0, width * 2], outputRange: [0, ((menuWidth - 32) / 3 + 12) * 2], extrapolate: 'clamp' }) }] }]} />
           {ORDER_TABS.map(({ id, label }, index) => <Pressable key={id} onPress={() => goToTab(index)}
             hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: mode === id }}
+            accessibilityValue={{ text: `${tabCounts[id] ?? 0} pedidos` }}
             style={({ pressed }) => [styles.mode, pressed && { opacity: 0.65 }]}>
             <Animated.Text numberOfLines={1} adjustsFontSizeToFit style={[styles.modeText, mode === id && styles.modeTextSelected,
               reduceMotion ? { opacity: tabPulse[id].interpolate({ inputRange: [0, 1], outputRange: [1, 0.45] }) }
                 : { transform: [{ scale: tabPulse[id].interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) }] }]}>{label}</Animated.Text>
+            <View style={[styles.modeCount, tabCounts[id] > 0 && (mode === id ? styles.modeCountSelected : styles.modeCountActive)]}>
+              <Text style={[styles.modeCountText, tabCounts[id] > 0 && mode === id && { color: '#fff' }, !tabCounts[id] && { color: '#8E8E93' }]}>{tabCounts[id] ?? 0}</Text>
+            </View>
           </Pressable>)}
         </View>
       </View>
@@ -478,7 +509,10 @@ const styles = StyleSheet.create({
   modesScroll: { height: 40, marginHorizontal: 16, marginTop: 16, marginBottom: 12, flexGrow: 0, flexShrink: 0, borderRadius: 20, backgroundColor: '#E3E3DF', overflow: 'hidden' },
   modes: { flex: 1, flexDirection: 'row', padding: 4, gap: 12 },
   modeIndicator: { position: 'absolute', left: 4, top: 4, bottom: 4, backgroundColor: '#fff', borderRadius: 16, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
-  mode: { borderRadius: 16, flex: 1, minWidth: 0, minHeight: 32, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  mode: { borderRadius: 16, flex: 1, minWidth: 0, minHeight: 32, flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  modeCount: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
+  modeCountActive: { backgroundColor: '#D1D1CC' }, modeCountSelected: { backgroundColor: '#1C1C1E' },
+  modeCountText: { fontSize: 11, lineHeight: 13, fontWeight: '700', color: '#1C1C1E', fontVariant: ['tabular-nums'] },
   modeText: { fontSize: 12, lineHeight: 15, fontWeight: '600', color: '#000' }, modeTextSelected: { color: '#000' },
   more: { borderRadius: BUTTON_RADIUS,  minHeight: 48, alignItems: 'center', justifyContent: 'center', marginVertical: 12,  backgroundColor: '#fff' },
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
@@ -502,24 +536,14 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: 16, paddingBottom: TAB_BAR_CLEARANCE, flexGrow: 1 },
   // Empty state a pantalla completa: ocupa el espacio libre y centra
   // icono + mensaje (§16: responde qué hay y qué hacer).
-  emptyWrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 64,
-    paddingHorizontal: 32,
-  },
-  emptyIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: '#E3E3E8',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  emptyTitle: { fontSize: 17, fontWeight: '800', color: '#000' },
-  emptySub: { fontSize: 13, color: '#8E8E93', textAlign: 'center', marginTop: 6, lineHeight: 18 },
+  // Estado vacío en el tercio superior: se ve apenas se entra a la columna.
+  emptyWrap: { flex: 1, alignItems: 'center', paddingTop: 96, paddingBottom: 48, paddingHorizontal: 32 },
+  emptyTitle: { fontSize: 19, lineHeight: 24, fontWeight: '600', color: '#1C1C1E', marginTop: 12, textAlign: 'center' },
+  emptySub: { fontSize: 15, lineHeight: 21, color: '#6E6E73', textAlign: 'center', marginTop: 6, maxWidth: 290 },
+  emptyChips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 16 },
+  emptyChip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 14, paddingRight: 12, borderRadius: 18, backgroundColor: '#fff', borderWidth: StyleSheet.hairlineWidth, borderColor: '#D8D8D4' },
+  emptyChipText: { fontSize: 14, fontWeight: '500', color: '#1C1C1E' },
+  emptyDay: { fontSize: 13, color: '#6E6E73', marginTop: 22, fontVariant: ['tabular-nums'] },
   empty: { color: '#8E8E93', fontSize: 14, textAlign: 'center', marginTop: 24 },
   sectionRow: {
     gap: 4,
