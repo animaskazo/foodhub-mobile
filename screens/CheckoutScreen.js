@@ -97,9 +97,9 @@ function AppliedCoupon({ code, discount, coupon, minTotal, subtotal, busy, onRem
     accessibilityLiveRegion="polite">
     <View style={[styles.couponPill, pending && styles.couponPillPending]}>
       <Text style={styles.couponPillText} numberOfLines={1}>{code}</Text>
-      <Pressable onPress={remove} disabled={busy} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Quitar cupón ${code}`}
+      <Pressable onPress={remove} disabled={busy} hitSlop={12} accessibilityRole="button" accessibilityLabel={`Quitar cupón ${code}`}
         style={({ pressed }) => [styles.couponRemove, pressed && { opacity: 0.5 }]}>
-        <X size={20} color={pending ? 'rgba(255,255,255,0.75)' : '#2E7D32'} strokeWidth={3} />
+        <X size={15} color={pending ? 'rgba(255,255,255,0.75)' : '#2E7D32'} strokeWidth={3} />
       </Pressable>
     </View>
     <Text style={[styles.couponCaption, pending && styles.couponCaptionPending]}>{caption}</Text>
@@ -326,12 +326,12 @@ const styles = StyleSheet.create({
   modalErrorSlot: { minHeight: 44 },
   couponSelected: { backgroundColor: '#000' },
   originalTotal: { fontSize: 18, lineHeight: 24, color: '#8E8E93', textDecorationLine: 'line-through', marginTop: 8 },
-  couponApplied: { alignItems: 'center', marginTop: 20 },
-  couponPill: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingLeft: 22, paddingRight: 12, borderRadius: 22, backgroundColor: '#65C466', maxWidth: '100%' },
+  couponApplied: { alignItems: 'center', marginTop: 16 },
+  couponPill: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingLeft: 14, paddingRight: 8, borderRadius: 16, backgroundColor: '#65C466', maxWidth: '100%' },
   couponPillPending: { backgroundColor: '#A1A1A6' },
-  couponPillText: { flexShrink: 1, color: '#fff', fontSize: 17, fontWeight: '700', letterSpacing: 0.3 },
-  couponRemove: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
-  couponCaption: { fontSize: 13, lineHeight: 18, fontWeight: '500', color: '#2E7D32', marginTop: 8, textAlign: 'center' },
+  couponPillText: { flexShrink: 1, color: '#fff', fontSize: 14, fontWeight: '700', letterSpacing: 0.3 },
+  couponRemove: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
+  couponCaption: { fontSize: 13, lineHeight: 18, fontWeight: '500', color: '#2E7D32', marginTop: 6, textAlign: 'center' },
   couponCaptionPending: { color: '#A15C00' },
   couponCard: { backgroundColor: '#fff', borderRadius: 16, padding: 14, marginBottom: 16 },
   couponTitle: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: '#111' },
