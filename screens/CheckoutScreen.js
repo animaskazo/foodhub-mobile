@@ -15,7 +15,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { ACCENT_BLUE } from '../lib/colors';
-import { ShoppingBag, Store, Truck, Banknote, CreditCard, Landmark, Check, Ticket, X } from 'lucide-react-native';
+import { ShoppingBag, Store, Truck, Banknote, CreditCard, Landmark, Check, Ticket, X, Lock } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fmtMoney } from '../lib/store';
@@ -24,37 +24,40 @@ import { suggestedTip } from '../lib/tips';
 const DISPATCH = [
   { id: 'pickup', label: 'Retiro', Icon: ShoppingBag },
   { id: 'local', label: 'Local', Icon: Store },
-  { id: 'delivery', label: 'Delivery', Icon: Truck },
+  // Bloqueado hasta implementar el envío (flota propia / Uber Direct).
+  { id: 'delivery', label: 'Delivery', Icon: Truck, locked: true, note: 'Pronto' },
 ];
 
 function ChoiceGroup({ title, options, selected, onSelect, busy, last = false }) {
   return <View style={{ marginBottom: last ? 0 : 20 }}>
       <Text style={styles.section}>{title}</Text>
       <View style={styles.methods}>
-        {options.map(({ id, label, Icon }) => {
-          const active = selected === id;
+        {options.map(({ id, label, Icon, locked, note }) => {
+          const active = selected === id && !locked;
           return (
             <TouchableOpacity
               key={id}
               onPress={() => onSelect(id)}
-              disabled={busy}
+              disabled={busy || locked}
               hitSlop={4}
               activeOpacity={0.7}
               accessibilityRole="radio"
-              accessibilityState={{ checked: active }}
-              accessibilityLabel={label}
-              style={[styles.method, active && styles.methodActive]}
+              accessibilityState={{ checked: active, disabled: busy || locked }}
+              accessibilityLabel={locked ? `${label}, ${note ? `${note.toLowerCase()}, ` : ''}no disponible` : label}
+              style={[styles.method, active && styles.methodActive, locked && styles.methodLocked]}
             >
               <View
-                style={[styles.check, active && styles.checkActive]}
+                style={[styles.check, active && styles.checkActive, locked && styles.checkLocked]}
                 pointerEvents="none"
               >
-                <Check size={12} color={active ? ACCENT_BLUE : '#C7C7CC'} strokeWidth={3} />
+                {locked ? <Lock size={11} color="#8E8E93" strokeWidth={2.5} />
+                  : <Check size={12} color={active ? ACCENT_BLUE : '#C7C7CC'} strokeWidth={3} />}
               </View>
-              <Icon size={22} color={active ? '#fff' : '#000'} />
-              <Text style={[styles.methodText, active && styles.methodTextActive]}>
+              <Icon size={22} color={active ? '#fff' : locked ? '#8E8E93' : '#000'} />
+              <Text style={[styles.methodText, active && styles.methodTextActive, locked && styles.methodTextLocked]}>
                 {label}
               </Text>
+              {locked && note ? <Text style={styles.methodNote}>{note}</Text> : null}
             </TouchableOpacity>
           );
         })}
@@ -154,7 +157,7 @@ export default function CheckoutScreen({
   };
 
   const handleDispatch = (id) => {
-    if (id === dispatch) return;
+    if (id === dispatch || DISPATCH.find(option => option.id === id)?.locked) return;
     Haptics.selectionAsync().catch(() => {});
     onDispatch(id);
   };
@@ -362,6 +365,10 @@ const styles = StyleSheet.create({
   },
   checkActive: { backgroundColor: '#fff' },
   methodText: { fontSize: 12, fontWeight: '700', color: '#000' },
+  methodLocked: { backgroundColor: '#F2F2F0' },
+  checkLocked: { backgroundColor: 'transparent', borderColor: 'transparent' },
+  methodTextLocked: { color: '#8E8E93' },
+  methodNote: { fontSize: 11, fontWeight: '500', color: '#8E8E93', marginTop: -2 },
   methodTextActive: { color: '#fff' },
   tipOption: { paddingVertical: 16, gap: 4 },
   tipLabel: { fontSize: 15, fontWeight: '700', color: '#000' },
