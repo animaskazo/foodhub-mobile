@@ -169,7 +169,7 @@ export default function App() {
         {/* Tabs siempre montados: cambiar de tab no desmonta ni refetchea
             con spinner, solo muestra lo cacheado y revalida por detrás.
             Al cambiar, la nueva entra con fundido y un desplazamiento corto (TabPage). */}
-        <View style={styles.pages} collapsable={false}>
+        <View style={styles.pages}>
         <TabPage active={tab === 'dashboard'} direction={tabDirection}>
           <DashboardScreen
             storeName={storeName}
