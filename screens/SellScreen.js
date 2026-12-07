@@ -821,8 +821,9 @@ const styles = StyleSheet.create({
   },
   tabText: { fontSize: 14, fontWeight: '600', color: '#000' },
   tabTextOn: { color: '#fff' },
-  tabFill: { ...StyleSheet.absoluteFillObject, margin: -1, borderRadius: BUTTON_RADIUS, backgroundColor: '#000' },
-  tabLabelOn: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  // Posición absoluta explícita: StyleSheet.absoluteFillObject ya no existe en esta versión de RN.
+  tabFill: { position: 'absolute', top: -1, left: -1, right: -1, bottom: -1, borderRadius: BUTTON_RADIUS, backgroundColor: '#000' },
+  tabLabelOn: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   section: { fontSize: 15, fontWeight: '700', color: '#000', paddingHorizontal: 20, marginBottom: 6, marginTop: 8 },
   // Pager entre categorías: cada página ocupa el ancho completo y
   // el slide sincroniza el tab (§10). Listas internas con scroll propio.
