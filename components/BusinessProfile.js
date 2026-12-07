@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import {
   Alert,
   useWindowDimensions,
 } from 'react-native';
-import { Phone, Mail, MapPin, Info, ChevronRight, Clock3, Wallet, Camera } from 'lucide-react-native';
+import { Phone, Mail, MapPin, Info, ChevronRight, Clock3, Wallet, Camera, Store, Users } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import UserAvatar from './UserAvatar';
 import { useMyProfile, chooseAvatar, removeAvatar } from '../lib/profile';
@@ -22,6 +22,10 @@ import Image from './SkeletonImage';
 import DeliveryTimeButton from './DeliveryTimeButton';
 import EmailSettings from './EmailSettings';
 import CashRegister from './CashRegister';
+import StoreOperation from './StoreOperation';
+import TeamSettings from './TeamSettings';
+import { fetchOperation } from '../lib/operation';
+import { operationSummary } from '../lib/operationState';
 import { isAdminRole, roleLabel } from '../lib/roles';
 import { useCashRegister } from '../lib/shifts';
 import { peekMyStore, emailSettingsOf, canManageSettings, EMAIL_KINDS } from '../lib/store';
@@ -107,6 +111,17 @@ export default function BusinessProfile({ visible, onClose, onLogout, prepTime, 
   }).catch(() => { push.setValue(target); done?.(); });
   const openEmails = () => { setScreen('emails'); go(1); };
   const openCash = () => { setScreen('cash'); go(1); };
+  const openOperation = () => { setScreen('operation'); go(1); };
+  const openTeam = () => { setScreen('team'); go(1); };
+
+  // Estado de la tienda online para la fila del perfil (se refresca al abrir el perfil).
+  const [operation, setOperation] = useState(null);
+  useEffect(() => {
+    if (!visible || !admin || !org.id) return;
+    let alive = true;
+    fetchOperation(org.id).then(next => { if (alive) setOperation(next); }).catch(() => {});
+    return () => { alive = false; };
+  }, [visible, admin, org.id]);
   const backToProfile = () => go(0, () => setScreen('profile'));
   const resetNavigation = () => { push.setValue(0); setScreen('profile'); };
 
@@ -148,6 +163,8 @@ export default function BusinessProfile({ visible, onClose, onLogout, prepTime, 
             </View>
 
             <Section title="Operación">
+              {admin && <Row Icon={Store} title="Tienda online" value={operationSummary(operation)} onPress={openOperation}
+                accessibilityLabel={`Tienda online${operation ? `, ${operationSummary(operation)}` : ''}`} />}
               {register.enabledShifts && <Row Icon={Wallet} title="Caja" onPress={openCash}
                 value={shift ? `Abierta desde las ${new Date(shift.start_time).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}` : 'Cerrada'}
                 accessibilityLabel={shift ? 'Caja abierta. Ver ventas y cerrar' : 'Caja cerrada. Abrir caja'} />}
@@ -156,6 +173,7 @@ export default function BusinessProfile({ visible, onClose, onLogout, prepTime, 
             </Section>
 
             {canConfigure && <Section title="Configuración">
+              {admin && <Row Icon={Users} title="Equipo" onPress={openTeam} accessibilityLabel="Equipo" />}
               <Row Icon={Mail} title="Correos" value={`${activeEmails} de 3 activos`} onPress={openEmails}
                 accessibilityLabel={`Correos, ${activeEmails} de 3 activos`} />
             </Section>}
@@ -177,6 +195,8 @@ export default function BusinessProfile({ visible, onClose, onLogout, prepTime, 
         {screen !== 'profile' && (
           <Animated.View style={[styles.pane, styles.pushed, { transform: [{ translateX: push.interpolate({ inputRange: [0, 1], outputRange: [width, 0] }) }] }]}>
             {screen === 'emails' ? <EmailSettings onBack={backToProfile} />
+              : screen === 'operation' ? <StoreOperation organizationId={org.id} initial={operation} onChange={setOperation} onBack={backToProfile} />
+              : screen === 'team' ? <TeamSettings organizationId={org.id} myId={store?.user?.id} onBack={backToProfile} />
               : <CashRegister register={register} staff={staff} userId={store?.user?.id} organizationId={org.id} onBack={backToProfile} />}
           </Animated.View>
         )}
