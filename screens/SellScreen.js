@@ -7,7 +7,6 @@ import {
   View,
   Text,
   StyleSheet,
-  TextInput,
   TouchableOpacity,
   Modal,
   ScrollView,
@@ -18,7 +17,7 @@ import {
   Keyboard,
   Alert,
 } from 'react-native';
-import { Search, X, ShoppingBag, UtensilsCrossed, Lock } from 'lucide-react-native';
+import { ShoppingBag, UtensilsCrossed, Lock } from 'lucide-react-native';
 import CashRegister from '../components/CashRegister';
 import { useCashRegister } from '../lib/shifts';
 import { canManageShifts } from '../lib/roles';
@@ -53,6 +52,7 @@ import CheckoutScreen from './CheckoutScreen';
 import usePosDraft from '../hooks/usePosDraft';
 import { SellSkeleton } from '../components/Skeleton';
 import { prefetchImages } from '../components/SkeletonImage';
+import SearchBar, { SearchButton } from '../components/SearchBar';
 import { useReduceMotion } from '../components/PinPad';
 
 // Búsqueda sin distinguir mayúsculas ni tildes: "cafe" encuentra "Café".
@@ -124,7 +124,6 @@ export default function SellScreen({ active, onBack }) {
     setSearchOpen(true);
   };
   const closeSearch = () => {
-    Keyboard.dismiss();
     animateToolbar();
     setSearch('');
     setSearchOpen(false);
@@ -630,40 +629,10 @@ export default function SellScreen({ active, onBack }) {
             onTitlePress={() => { Keyboard.dismiss(); setTablePickerOpen(true); }}
             titleAccessibilityLabel={selectedTable ? `${selectedTable.name}, cuenta ${fmtMoney(tableAccountTotal)}. Cambiar mesa` : 'Venta directa, sin mesa. Elegir mesa'}
             action={
-            <Pressable accessibilityRole="button" accessibilityLabel="Buscar productos"
-              accessibilityState={{ expanded: searchOpen }} onPress={openSearch}
-              style={({ pressed }) => [styles.searchButton, pressed && styles.searchButtonPressed]}>
-              <Search size={20} color={searchOpen ? '#111' : '#737373'} />
-            </Pressable>
+            <SearchButton open={searchOpen} onPress={openSearch} label="Buscar productos" />
           } />
-      {searchOpen && <View style={styles.searchRow}>
-        <View style={styles.searchField}>
-          <Search size={17} color="#8E8E93" />
-          <TextInput
-            ref={searchInputRef}
-            style={styles.searchInput}
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Buscar productos"
-            placeholderTextColor="#8E8E93"
-            accessibilityLabel="Buscar productos"
-            autoFocus
-            autoCorrect={false}
-            autoCapitalize="none"
-            returnKeyType="search"
-            enablesReturnKeyAutomatically
-            onSubmitEditing={Keyboard.dismiss}
-          />
-          {search ? <Pressable onPress={() => { setSearch(''); searchInputRef.current?.focus(); }} hitSlop={10}
-            accessibilityRole="button" accessibilityLabel="Borrar búsqueda" style={({ pressed }) => [styles.searchClear, pressed && styles.searchButtonPressed]}>
-            <X size={12} color="#fff" strokeWidth={3} />
-          </Pressable> : null}
-        </View>
-        <Pressable onPress={closeSearch} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancelar búsqueda"
-          style={({ pressed }) => pressed && styles.searchButtonPressed}>
-          <Text style={styles.searchCancel}>Cancelar</Text>
-        </Pressable>
-      </View>}
+      {searchOpen && <SearchBar value={search} onChangeText={setSearch} onCancel={closeSearch}
+        placeholder="Buscar productos" inputRef={searchInputRef} />}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {draft.saveError ? <Pressable onPress={() => draft.flush().catch(() => {})} accessibilityRole="button" accessibilityLabel="Reintentar guardar venta">
         <Text style={styles.error}>{draft.saveError} Toca para reintentar.</Text>
@@ -814,7 +783,6 @@ export default function SellScreen({ active, onBack }) {
 }
 
 const styles = StyleSheet.create({
-  searchButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   catalogToolbar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, backgroundColor: SCREEN_BACKGROUND, paddingBottom: 12 },
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND, overflow: 'hidden' },
   center: {
@@ -824,12 +792,6 @@ const styles = StyleSheet.create({
     padding: 24,
     backgroundColor: SCREEN_BACKGROUND,
   },
-  searchButtonPressed: { opacity: 0.6 },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 12 },
-  searchField: { flex: 1, height: 44, borderRadius: BUTTON_RADIUS, backgroundColor: '#E8E8E5', paddingLeft: 14, paddingRight: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  searchInput: { flex: 1, height: 44, fontSize: 17, color: '#000', padding: 0 },
-  searchClear: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#A1A1A6', alignItems: 'center', justifyContent: 'center' },
-  searchCancel: { fontSize: 15, fontWeight: '600', color: '#111' },
   error: { color: '#FF3B30', fontSize: 13, paddingHorizontal: 16 },
   cashClosed: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, gap: 8, paddingBottom: 60 },
   cashBadge: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#E9E9E6', alignItems: 'center', justifyContent: 'center', marginBottom: 8 },

@@ -3,7 +3,7 @@ import { ORDER_FILTERS, orderMatchesFilter } from '../lib/orderFilters';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import ScreenHeader from '../components/ScreenHeader';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -16,13 +16,12 @@ import {
   AccessibilityInfo,
   useWindowDimensions,
   RefreshControl,
-  TextInput,
   Pressable,
   Keyboard,
   ActivityIndicator,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Search, X, Funnel, ArrowUp, ArrowDown, Inbox, CookingPot, HandPlatter, SearchX, ChevronRight } from 'lucide-react-native';
+import { Funnel, ArrowUp, ArrowDown, Inbox, CookingPot, HandPlatter, SearchX, ChevronRight } from 'lucide-react-native';
 import { ACCENT_BLUE } from '../lib/colors';
 import CartSheet from './CartSheet';
 import DashboardOrderCard from '../components/DashboardOrderCard';
@@ -43,6 +42,7 @@ import { useOrdersRealtime } from '../lib/useOrdersRealtime';
 import OrderHighlight, { HIGHLIGHT_MS } from '../components/OrderHighlight';
 import { diffOrders, mergeKeepingOlder } from '../lib/orderChanges';
 import { isRemoteChannel, playNewOrderSound } from '../lib/newOrderSound';
+import SearchBar, { SearchButton } from '../components/SearchBar';
 import UserAvatar from '../components/UserAvatar';
 import { useMyProfile } from '../lib/profile';
 import { groupActiveOrders, ORDER_TABS, orderMatchesTab } from '../lib/orderExperience';
@@ -124,6 +124,7 @@ export default function SalesScreen({ active, onProfile }) {
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef(null);
   const [selected, setSelected] = useState(null);
   const [statusOrder, setStatusOrder] = useState(null);
   const [error, setError] = useState('');
@@ -373,21 +374,15 @@ export default function SalesScreen({ active, onProfile }) {
           <Funnel size={20} color="#737373" />
         </Pressable>
       } actionWidth={onProfile ? 88 : 44} action={<View style={styles.headerActions}>
-        <Pressable style={styles.searchButton} accessibilityRole="button"
-          accessibilityLabel={searchOpen ? 'Cerrar búsqueda' : 'Buscar pedidos'}
-          accessibilityState={{ expanded: searchOpen }}
-          onPress={() => {
-            if (searchOpen) { setQuery(''); Keyboard.dismiss(); }
-            setSearchOpen(value => !value);
-          }}>
-          {searchOpen ? <X size={20} color="#737373" /> : <Search size={20} color="#737373" />}
-        </Pressable>
+        <SearchButton open={searchOpen} label="Buscar pedidos" onPress={() => (searchOpen ? searchInputRef.current?.focus() : setSearchOpen(true))} />
         {/* Vendedor: su cuenta, la caja y cerrar sesión. */}
         {onProfile && <Pressable style={styles.searchButton} onPress={onProfile} accessibilityRole="button"
           accessibilityLabel={`Mi cuenta${profileName ? `, ${profileName}` : ''}`}>
           <UserAvatar url={profile.url} name={profileName} size={30} />
         </Pressable>}
       </View>} />
+      {searchOpen && <SearchBar value={query} onChangeText={setQuery} inputRef={searchInputRef} placeholder="Buscar por código o cliente"
+        onCancel={() => { setQuery(''); setSearchOpen(false); }} />}
       <View style={styles.modesScroll} onLayout={event => setMenuWidth(event.nativeEvent.layout.width)} {...selectorDrag.panHandlers}>
         <View style={styles.modes} accessibilityRole="tablist">
           <Animated.View pointerEvents="none" style={[styles.modeIndicator, { width: (menuWidth - 16) / 3,
@@ -405,21 +400,6 @@ export default function SalesScreen({ active, onProfile }) {
           </Pressable>)}
         </View>
       </View>
-      {searchOpen && <View style={styles.searchWrap}>
-        <Search size={16} color="#8E8E93" />
-        <TextInput
-          style={styles.search}
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Buscar por código o cliente"
-          accessibilityLabel="Buscar por código o cliente"
-          autoFocus
-          autoCorrect={false}
-          returnKeyType="search"
-          onSubmitEditing={Keyboard.dismiss}
-          clearButtonMode="while-editing"
-        />
-      </View>}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -522,19 +502,6 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   headerActions: { flexDirection: 'row', alignItems: 'center' },
   searchButton: { borderRadius: BUTTON_RADIUS,  width: 44, height: 44,  backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  searchWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#E3E3E8',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 38,
-    marginHorizontal: 16,
-    marginTop: 0,
-    marginBottom: 4,
-  },
-  search: { flex: 1, fontSize: 16, color: '#000', height: '100%' },
   error: { color: '#FF3B30', fontSize: 13, paddingHorizontal: 16 },
   list: { paddingHorizontal: 16, paddingBottom: TAB_BAR_CLEARANCE, flexGrow: 1 },
   // Empty state a pantalla completa: ocupa el espacio libre y centra
