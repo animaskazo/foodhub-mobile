@@ -181,7 +181,7 @@ export default function SalesScreen({ active, onProfile }) {
   };
 
   // "Listos" va del más nuevo al más antiguo (lo nuevo entra arriba); "Recibidos" y
-  // "En preparación" van del más antiguo al más nuevo (lo nuevo entra abajo).
+  // "Cocina" van del más antiguo al más nuevo (lo nuevo entra abajo).
   const newestOnTop = id => id === 'ready';
   const listMetrics = React.useRef({});
   const [pagerHeight, setPagerHeight] = useState(0);

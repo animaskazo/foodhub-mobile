@@ -109,7 +109,7 @@ export function DashboardSkeleton() {
 export function SalesSkeleton() {
   return <View style={s.page} accessibilityLabel="Cargando pedidos" accessibilityState={{ busy: true }}>
     <ScreenHeader title="Pedidos" leading={<View style={s.icon}><Funnel size={20} color="#737373" /></View>} action={<View style={s.icon}><Search size={20} color="#737373" /></View>} />
-    <View style={s.orderTabs}>{['Recibidos', 'En preparación', 'Listos'].map(label => <Text key={label} style={s.tabLabel}>{label}</Text>)}</View>
+    <View style={s.orderTabs}>{['Recibidos', 'Cocina', 'Listos'].map(label => <Text key={label} style={s.tabLabel}>{label}</Text>)}</View>
     <ScrollView scrollEnabled={false} showsVerticalScrollIndicator={false} contentContainerStyle={s.content}>
       <SkeletonLines widths={['38%', '54%']} height={14} style={{ marginBottom: 20 }} />
       {[0, 1, 2].map(index => <SkeletonSurface key={index} style={s.orderCard}><OrderPlaceholderContent /></SkeletonSurface>)}

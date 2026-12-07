@@ -178,7 +178,7 @@ test('Listo es un estado final, conserva ingresos y admite pedidos heredados com
 
 
 test('El menú superior clasifica cada etapa sin perder programados ni estados heredados', () => {
-  assert.deepEqual(experience.ORDER_TABS.map(tab=>tab.label), ['Recibidos','En preparación','Listos']);
+  assert.deepEqual(experience.ORDER_TABS.map(tab=>tab.label), ['Recibidos','Cocina','Listos']);
   for (const status of ['pending','confirmed','scheduled']) assert.equal(experience.orderMatchesTab({...order,status},'received'),true);
   assert.equal(experience.orderMatchesTab({...order,status:'preparing'},'preparing'),true);
   assert.equal(experience.orderMatchesTab({...order,status:'confirmed'},'preparing'),false);
@@ -192,7 +192,7 @@ test('El menú superior clasifica cada etapa sin perder programados ni estados h
   }
   const groups=experience.groupActiveOrders([{...order,status:'confirmed'},{...order,id:'preparing',status:'preparing'}]);
   assert.equal(groups[0].title,'Recibidos'); assert.equal(groups[0].data.length,1);
-  assert.equal(groups[1].title,'En preparación'); assert.equal(groups[1].data.length,1);
+  assert.equal(groups[1].title,'Cocina'); assert.equal(groups[1].data.length,1);
 });
 
 

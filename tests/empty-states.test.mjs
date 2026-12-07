@@ -15,7 +15,7 @@ test('cuenta solo pedidos activos por columna', () => {
 test('columna vacía con pedidos en otras: atajos', () => {
   const s = emptyStateFor('received', { received: 0, preparing: 2, ready: 3 });
   assert.equal(s.title, 'Nada por aceptar');
-  assert.deepEqual(s.shortcuts, [{ tab: 'preparing', label: '2 en preparación' }, { tab: 'ready', label: '3 listos' }]);
+  assert.deepEqual(s.shortcuts, [{ tab: 'preparing', label: '2 en cocina' }, { tab: 'ready', label: '3 listos' }]);
   assert.deepEqual(emptyStateFor('preparing', { received: 1, preparing: 0, ready: 1 }).shortcuts.map(x => x.label), ['1 por aceptar', '1 listo']);
 });
 
