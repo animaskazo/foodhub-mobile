@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Search, X } from 'lucide-react-native';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
-import { SCREEN_BACKGROUND } from '../lib/surfaces';
+import { CONTROL_FILL, SCREEN_BACKGROUND } from '../lib/surfaces';
 import { useReduceMotion } from './PinPad';
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   // Fondo de la pantalla y ancho completo: se ve igual en el POS, Pedidos y Productos.
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, backgroundColor: SCREEN_BACKGROUND },
-  field: { flex: 1, height: 44, borderRadius: BUTTON_RADIUS, backgroundColor: '#E8E8E5', paddingLeft: 14, paddingRight: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  field: { flex: 1, height: 44, borderRadius: BUTTON_RADIUS, backgroundColor: CONTROL_FILL, paddingLeft: 14, paddingRight: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: { flex: 1, height: 44, fontSize: 17, color: '#000', padding: 0 },
   clear: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#A1A1A6', alignItems: 'center', justifyContent: 'center' },
   cancel: { fontSize: 15, fontWeight: '600', color: '#111' },

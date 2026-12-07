@@ -1,6 +1,6 @@
 import OrderFilterSheet from '../components/OrderFilterSheet';
 import { ORDER_FILTERS, orderMatchesFilter } from '../lib/orderFilters';
-import { SCREEN_BACKGROUND } from '../lib/surfaces';
+import { CONTROL_FILL, SCREEN_BACKGROUND } from '../lib/surfaces';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import ScreenHeader from '../components/ScreenHeader';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
@@ -486,7 +486,7 @@ const styles = StyleSheet.create({
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: ACCENT_BLUE,
     shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
   pillText: { color: '#fff', fontSize: 14, fontWeight: '600' },
-  modesScroll: { height: 40, marginHorizontal: 16, marginTop: 16, marginBottom: 12, flexGrow: 0, flexShrink: 0, borderRadius: 20, backgroundColor: '#E3E3DF', overflow: 'hidden' },
+  modesScroll: { height: 40, marginHorizontal: 16, marginTop: 16, marginBottom: 12, flexGrow: 0, flexShrink: 0, borderRadius: 20, backgroundColor: CONTROL_FILL, overflow: 'hidden' },
   // Segmentos pegados (gap 4): cada pestaña tiene el ancho del indicador blanco,
   // así la etiqueta y su número quedan siempre dentro del foco.
   modes: { flex: 1, flexDirection: 'row', padding: 4, gap: 4 },
