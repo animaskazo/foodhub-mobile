@@ -17,6 +17,7 @@ import TabBar from './components/TabBar';
 import LoginScreen from './screens/LoginScreen';
 import { rememberedLogin } from './lib/rememberedLogin';
 import DashboardScreen from './screens/DashboardScreen';
+import TabPage from './components/TabPage';
 import SalesScreen from './screens/SalesScreen';
 import { LoginSkeleton } from './components/Skeleton';
 
@@ -28,6 +29,7 @@ export default function App() {
   const [checking, setChecking] = useState(true);
   const [rememberedAccount, setRememberedAccount] = useState(null);
   const [tab, setTab] = useState(section === 'sales' ? 'sales' : 'dashboard');
+  const [tabDirection, setTabDirection] = useState(1);
   useEffect(() => {
     if (['dashboard', 'sales'].includes(section)) setTab(section);
     if (section === 'sell') {
@@ -161,12 +163,14 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-    <SafeAreaView style={styles.container} edges={tab === 'dashboard' ? [] : ['top']}>
+    <SafeAreaView style={styles.container} edges={[]}>
       <StatusBar style="dark" />
       <View style={styles.body}>
         {/* Tabs siempre montados: cambiar de tab no desmonta ni refetchea
-            con spinner, solo muestra lo cacheado y revalida por detrás. */}
-        <View style={[styles.tabPage, tab === 'dashboard' && styles.tabPageActive]}>
+            con spinner, solo muestra lo cacheado y revalida por detrás.
+            Al cambiar, la nueva entra con fundido y un desplazamiento corto (TabPage). */}
+        <View style={styles.pages}>
+        <TabPage active={tab === 'dashboard'} direction={tabDirection}>
           <DashboardScreen
             storeName={storeName}
             storeLogo={storeLogo}
@@ -174,13 +178,18 @@ export default function App() {
             onSell={() => router.navigate('/pos')}
             active={focused && tab === 'dashboard'}
           />
-        </View>
-        <View style={[styles.tabPage, tab === 'sales' && styles.tabPageActive]}>
+        </TabPage>
+        <TabPage active={tab === 'sales'} direction={tabDirection} safeTop>
           <SalesScreen active={focused && tab === 'sales'} />
+        </TabPage>
         </View>
         <TabBar tabs={MAIN_TABS} active={tab} onChange={(id) => {
           if (id === 'products') router.push('/products');
-          else { setTab(id); router.setParams({ section: id }); }
+          else if (id !== tab) {
+            const order = MAIN_TABS.map(item => item.id);
+            setTabDirection(order.indexOf(id) > order.indexOf(tab) ? 1 : -1);
+            setTab(id); router.setParams({ section: id });
+          }
         }} />
       </View>
     </SafeAreaView>
@@ -216,6 +225,5 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   body: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
-  tabPage: { flex: 1, display: 'none' },
-  tabPageActive: { display: 'flex' },
+  pages: { flex: 1 },
 });
