@@ -33,7 +33,7 @@ export default function TabPage({ active, direction = 1, safeTop = false, childr
 
   return <Animated.View pointerEvents={active ? 'auto' : 'none'}
     accessibilityElementsHidden={!active} importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
-    style={[StyleSheet.absoluteFill, safeTop && { paddingTop: insets.top }, { zIndex: active ? 1 : 0, opacity, transform: [{ translateX: shift }] }]}>
+    style={[StyleSheet.absoluteFill, safeTop && { paddingTop: insets.top }, { opacity, transform: [{ translateX: shift }] }]}>
     {children}
   </Animated.View>;
 }
