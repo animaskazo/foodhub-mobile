@@ -1,12 +1,19 @@
-import React, { useRef } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Search, X } from 'lucide-react-native';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
+import { useReduceMotion } from './PinPad';
+
+const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 // Búsqueda igual en toda la app (la del POS):
 // - La lupa del encabezado abre la barra; si ya está abierta, vuelve a poner el foco.
 // - Campo de 44 pt con lupa, texto de 17 pt y botón gris para borrar (deja el foco).
 // - «Cancelar» a la derecha borra, cierra la barra y baja el teclado.
+// - Microanimación: el campo baja 8 pt y aparece (220 ms) y «Cancelar» entra desde la
+//   derecha un instante después; al cancelar ambos se desvanecen (140 ms) antes de cerrar.
+//   Hilo nativo; con «Reducir movimiento» solo hay fundido.
 export function SearchButton({ open, onPress, label }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }}
     onPress={onPress} style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
@@ -17,9 +24,31 @@ export function SearchButton({ open, onPress, label }) {
 export default function SearchBar({ value, onChangeText, onCancel, placeholder, inputRef, style }) {
   const ownRef = useRef(null);
   const ref = inputRef || ownRef;
-  const cancel = () => { Keyboard.dismiss(); onCancel(); };
+  const reduceMotion = useReduceMotion();
+  const [field] = useState(() => new Animated.Value(0));
+  const [action] = useState(() => new Animated.Value(0));
+  const closing = useRef(false);
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(field, { toValue: 1, duration: 220, easing: EASE_OUT, useNativeDriver: true }),
+      Animated.timing(action, { toValue: 1, duration: 220, delay: reduceMotion ? 0 : 40, easing: EASE_OUT, useNativeDriver: true }),
+    ]).start();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const cancel = () => {
+    if (closing.current) return;
+    closing.current = true;
+    Keyboard.dismiss();
+    Animated.parallel([
+      Animated.timing(field, { toValue: 0, duration: 140, easing: EASE_OUT, useNativeDriver: true }),
+      Animated.timing(action, { toValue: 0, duration: 140, easing: EASE_OUT, useNativeDriver: true }),
+    ]).start(() => onCancel());
+  };
+  const shift = (anim, from) => (reduceMotion ? [] : [anim.interpolate({ inputRange: [0, 1], outputRange: [from, 0] })]);
+
   return <View style={[styles.row, style]}>
-    <View style={styles.field}>
+    <Animated.View style={[styles.field, { opacity: field, transform: shift(field, -8).map(v => ({ translateY: v })) }]}>
       <Search size={17} color="#8E8E93" />
       <TextInput
         ref={ref}
@@ -40,18 +69,21 @@ export default function SearchBar({ value, onChangeText, onCancel, placeholder, 
         accessibilityRole="button" accessibilityLabel="Borrar búsqueda" style={({ pressed }) => [styles.clear, pressed && styles.pressed]}>
         <X size={12} color="#fff" strokeWidth={3} />
       </Pressable> : null}
-    </View>
-    <Pressable onPress={cancel} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancelar búsqueda"
-      style={({ pressed }) => pressed && styles.pressed}>
-      <Text style={styles.cancel}>Cancelar</Text>
-    </Pressable>
+    </Animated.View>
+    <Animated.View style={{ opacity: action, transform: shift(action, 12).map(v => ({ translateX: v })) }}>
+      <Pressable onPress={cancel} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancelar búsqueda"
+        style={({ pressed }) => pressed && styles.pressed}>
+        <Text style={styles.cancel}>Cancelar</Text>
+      </Pressable>
+    </Animated.View>
   </View>;
 }
 
 const styles = StyleSheet.create({
   button: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 12 },
+  // Fondo de la pantalla y ancho completo: se ve igual en el POS, Pedidos y Productos.
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, backgroundColor: SCREEN_BACKGROUND },
   field: { flex: 1, height: 44, borderRadius: BUTTON_RADIUS, backgroundColor: '#E8E8E5', paddingLeft: 14, paddingRight: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: { flex: 1, height: 44, fontSize: 17, color: '#000', padding: 0 },
   clear: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#A1A1A6', alignItems: 'center', justifyContent: 'center' },
