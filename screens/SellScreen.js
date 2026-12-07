@@ -7,7 +7,6 @@ import {
   View,
   Text,
   StyleSheet,
-  FlatList,
   TextInput,
   TouchableOpacity,
   Modal,
@@ -53,50 +52,40 @@ import { router } from 'expo-router';
 import CheckoutScreen from './CheckoutScreen';
 import usePosDraft from '../hooks/usePosDraft';
 import { SellSkeleton } from '../components/Skeleton';
+import { prefetchImages } from '../components/SkeletonImage';
+import { useReduceMotion } from '../components/PinPad';
 
 // Búsqueda sin distinguir mayúsculas ni tildes: "cafe" encuentra "Café".
 const normalizeSearch = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const METHOD_LABELS = { cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transferencia' };
 
-const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
 
-function TabPill({ id, name, selected, onPress, a11yLabel, onMeasure }) {
-  const anim = useRef(new Animated.Value(selected ? 1 : 0)).current;
-  useEffect(() => {
-    Animated.timing(anim, {
-      toValue: selected ? 1 : 0,
-      duration: 220,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-  }, [selected, anim]);
-  const backgroundColor = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['#ffffff', '#000000'],
-  });
-  const borderColor = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['rgba(0,0,0,0.06)', '#000000'],
-  });
-  const color = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['#000000', '#ffffff'],
-  });
+// Píldora de categoría. El negro y el texto blanco siguen al dedo: su intensidad sale
+// directo de la posición del carrusel (hilo nativo), así que al deslizar entre
+// categorías una se apaga mientras la otra se enciende, sin esperar a soltar.
+function TabPill({ id, name, selected, onPress, a11yLabel, onMeasure, index, scrollX, width }) {
+  const progress = width > 0 ? scrollX.interpolate({
+    inputRange: [(index - 1) * width, index * width, (index + 1) * width],
+    outputRange: [0, 1, 0],
+    extrapolate: 'clamp',
+  }) : (selected ? 1 : 0);
   return (
-    <AnimatedTouchable
+    <TouchableOpacity
       onPress={onPress}
       activeOpacity={0.7}
       accessibilityRole="tab"
       accessibilityState={{ selected }}
       accessibilityLabel={a11yLabel}
       onLayout={(e) => onMeasure(id, e.nativeEvent.layout)}
-      style={[styles.tab, { backgroundColor, borderColor }]}
+      style={styles.tab}
     >
-      <Animated.Text style={[styles.tabText, { color }]} numberOfLines={1}>
-        {name}
-      </Animated.Text>
-    </AnimatedTouchable>
+      <Animated.View pointerEvents="none" style={[styles.tabFill, { opacity: progress }]} />
+      <Text style={styles.tabText} numberOfLines={1}>{name}</Text>
+      <Animated.View pointerEvents="none" style={[styles.tabLabelOn, { opacity: progress }]}>
+        <Text style={[styles.tabText, styles.tabTextOn]} numberOfLines={1}>{name}</Text>
+      </Animated.View>
+    </TouchableOpacity>
   );
 }
 
@@ -381,8 +370,15 @@ export default function SellScreen({ active, onBack }) {
   const tabsWidth = useRef(0);
   const pages = useMemo(() => [{ id: null, name: 'Todo' }, ...categories], [categories]);
   const catalog = useMemo(() => buildPosCatalog(products, categories), [products, categories]);
+  // Fotos del catálogo a disco apenas llegan los productos: cambiar de categoría no espera a la red.
+  useEffect(() => { prefetchImages(products.map(p => p.image)); }, [products]);
   const settledPage = useRef(0);
   const requestedPage = useRef(null);
+  const reduceMotion = useReduceMotion();
+  // Posición del carrusel en el hilo nativo: mueve las píldoras de categoría con el dedo.
+  const [scrollX] = useState(() => new Animated.Value(0));
+  const [pagerOpacity] = useState(() => new Animated.Value(1));
+  const onPagerScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: true }), [scrollX]);
   const pageIndexFor = (id) => Math.max(pages.findIndex((p) => p.id === id), 0);
   const goToPage = (id) => {
     if (q) setSearch('');
@@ -390,8 +386,18 @@ export default function SellScreen({ active, onBack }) {
     requestedPage.current = index;
     setActiveCat(id);
     const adjacent = Math.abs(index - settledPage.current) === 1;
-    pagerRef.current?.scrollToIndex({ index, animated: adjacent });
-    if (!adjacent) settledPage.current = index;
+    if (adjacent || index === settledPage.current) {
+      pagerRef.current?.scrollToIndex({ index, animated: adjacent });
+      return;
+    }
+    // Salto lejano: fundido corto en vez de un corte (o de recorrer todas las categorías).
+    settledPage.current = index;
+    if (reduceMotion) { pagerRef.current?.scrollToIndex({ index, animated: false }); return; }
+    pagerOpacity.stopAnimation();
+    Animated.timing(pagerOpacity, { toValue: 0, duration: 80, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => {
+      pagerRef.current?.scrollToIndex({ index, animated: false });
+      Animated.timing(pagerOpacity, { toValue: 1, duration: 160, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }).start();
+    });
   };
   const onPageSwiped = (event) => {
     const index = pageAtOffset(event.nativeEvent.contentOffset.x, width, pages.length);
@@ -678,13 +684,15 @@ export default function SellScreen({ active, onBack }) {
             id="__all"
             name="Todo"
             selected={activeCat === null}
+            index={0} scrollX={scrollX} width={width}
             onPress={() => goToPage(null)}
             a11yLabel="Todas las categorías"
             onMeasure={measureTab}
           />
-          {categories.map((c) => (
+          {categories.map((c, i) => (
             <TabPill
               key={c.id}
+              index={i + 1} scrollX={scrollX} width={width}
               id={c.id}
               name={c.name}
               selected={activeCat === c.id}
@@ -703,9 +711,12 @@ export default function SellScreen({ active, onBack }) {
           emptyText={`Sin resultados para «${search.trim()}». Revisa la ortografía o prueba con otra palabra.`}
           onScroll={catalogScroll(scrollKey)} readOffset={readCatalogOffset} contentStyle={gridContentStyle} />
       ) : (
-        <FlatList
+        <Animated.View style={[styles.pager, { opacity: pagerOpacity }]}>
+        <Animated.FlatList
           ref={pagerRef}
           data={pages}
+          onScroll={onPagerScroll}
+          scrollEventThrottle={16}
           horizontal
           pagingEnabled
           directionalLockEnabled
@@ -713,7 +724,7 @@ export default function SellScreen({ active, onBack }) {
           disableIntervalMomentum
           initialNumToRender={1}
           maxToRenderPerBatch={2}
-          windowSize={3}
+          windowSize={5}
           removeClippedSubviews={false}
           onScrollBeginDrag={() => { requestedPage.current = null; }}
           showsHorizontalScrollIndicator={false}
@@ -742,6 +753,7 @@ export default function SellScreen({ active, onBack }) {
               readOffset={readCatalogOffset} contentStyle={gridContentStyle} />
           )}
         />
+        </Animated.View>
       )}
 
       {lines.length > 0 && (
@@ -845,7 +857,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tabText: { fontSize: 14, fontWeight: '600' },
+  tabText: { fontSize: 14, fontWeight: '600', color: '#000' },
+  tabTextOn: { color: '#fff' },
+  tabFill: { ...StyleSheet.absoluteFillObject, margin: -1, borderRadius: BUTTON_RADIUS, backgroundColor: '#000' },
+  tabLabelOn: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   section: { fontSize: 15, fontWeight: '700', color: '#000', paddingHorizontal: 20, marginBottom: 6, marginTop: 8 },
   // Pager entre categorías: cada página ocupa el ancho completo y
   // el slide sincroniza el tab (§10). Listas internas con scroll propio.
