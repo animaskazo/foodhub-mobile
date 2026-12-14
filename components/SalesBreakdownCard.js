@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Banknote, CircleHelp, CreditCard, Landmark, ShoppingBag, Store, Truck } from 'lucide-react-native';
 import { ACCENT_BLUE, ACCENT_BLUE_MUTED } from '../lib/colors';
@@ -7,6 +7,7 @@ import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { fmtMoney } from '../lib/store';
 import { Bone, SkeletonSlot } from './Skeleton';
 import { useReduceMotion } from './PinPad';
+import SegmentedControl from './SegmentedControl';
 import { periodDelta } from './SalesSummaryCard';
 
 const TABS = [
@@ -25,28 +26,6 @@ const PAYMENT_LABELS = { cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transfere
 
 const plural = (count, one, many) => `${count.toLocaleString('es-CL')} ${count === 1 ? one : many}`;
 const hourLabel = hour => `${String(hour).padStart(2, '0')}:00`;
-
-function Segmented({ value, onChange, reduceMotion }) {
-  const [width, setWidth] = useState(0);
-  const index = TABS.findIndex(tab => tab.key === value);
-  const [offset] = useState(() => new Animated.Value(index));
-  useEffect(() => {
-    if (reduceMotion) offset.setValue(index);
-    else Animated.spring(offset, { toValue: index, useNativeDriver: true, stiffness: 420, damping: 36, mass: 1 }).start();
-  }, [index, offset, reduceMotion]);
-  const segment = width / TABS.length;
-  return <View style={s.segmented} accessibilityRole="tablist" onLayout={event => setWidth(event.nativeEvent.layout.width - 4)}>
-    {width > 0 && <Animated.View pointerEvents="none" style={[s.thumb, { width: segment, transform: [{ translateX: Animated.multiply(offset, segment) }] }]} />}
-    {TABS.map(tab => {
-      const selected = tab.key === value;
-      return <Pressable key={tab.key} style={s.segment} hitSlop={{ top: 6, bottom: 6 }}
-        accessibilityRole="tab" accessibilityState={{ selected }}
-        onPressIn={() => { if (!selected) onChange(tab.key); }}>
-        <Text style={[s.segmentText, selected && s.segmentTextOn]} maxFontSizeMultiplier={1.3}>{tab.label}</Text>
-      </Pressable>;
-    })}
-  </View>;
-}
 
 function DeltaBadge({ current, previous }) {
   const delta = periodDelta(current, previous);
@@ -147,7 +126,7 @@ export default function SalesBreakdownCard({ channels, methods, hours, loading =
   };
   const paymentItems = methods.map(method => ({ ...method, label: PAYMENT_LABELS[method.key] || 'Otros' }));
   return <View style={s.card} accessibilityState={{ busy: loading }}>
-    <Segmented value={tab} onChange={change} reduceMotion={reduceMotion} />
+    <SegmentedControl options={TABS} value={tab} onChange={change} reduceMotion={reduceMotion} fill="#EEEEF0" haptic={false} style={s.segmented} />
     <AutoHeight reduceMotion={reduceMotion} contentKey={tab}>
       <SkeletonSlot loading={loading} placeholder={<View style={{ gap: 14, marginTop: 4 }}>
         <Bone width="100%" height={36} radius={10} />
@@ -166,11 +145,7 @@ export default function SalesBreakdownCard({ channels, methods, hours, loading =
 const s = StyleSheet.create({
   measure: { position: 'absolute', top: 0, left: 0, right: 0 },
   card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, marginBottom: 32 },
-  segmented: { flexDirection: 'row', backgroundColor: '#EEEEF0', borderRadius: 9, padding: 2, marginBottom: 8 },
-  thumb: { position: 'absolute', top: 2, bottom: 2, left: 2, backgroundColor: '#fff', borderRadius: 7, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
-  segment: { flex: 1, minHeight: 30, alignItems: 'center', justifyContent: 'center' },
-  segmentText: { color: '#3C3C43', fontSize: 13, fontWeight: '500' },
-  segmentTextOn: { color: '#000', fontWeight: '600' },
+  segmented: { marginBottom: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11 },
   rowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(60,60,67,0.18)' },
   rowCopy: { flex: 1, minWidth: 0, gap: 2 },

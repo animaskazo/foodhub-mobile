@@ -60,3 +60,59 @@ test('Reportes: turnos de caja y cuadre', () => {
   assert.equal(cashStatus(0.4).label, 'Cuadrada');
   assert.equal(cashStatus(null).label, 'Sin cuadre');
 });
+
+import { splitPeriod, previousLabel, onlineConversion, kitchenTime, deliveryTime, cancellations, lowStockItems } from '../lib/reportData.js';
+import { classifyOrderChannel } from '../lib/orderChannel.js';
+
+test('Reportes: separa período actual y anterior', () => {
+  const { current, previous } = splitPeriod(orders, bounds);
+  assert.equal(current.length, 4);
+  assert.equal(previous.length, 1);
+  assert.equal(previousLabel({ days: 7 }), 'vs semana anterior');
+  assert.equal(previousLabel({ days: 1 }), 'vs ayer');
+  assert.equal(previousLabel({ start: '2026-12-01', end: '2026-12-09' }), 'vs período anterior');
+});
+
+test('Ventas: conversión de la tienda online', () => {
+  const list = [
+    { order_type: 'online', status: 'delivered' }, { order_type: 'online', status: 'cancelled' },
+    { order_type: 'online', status: 'ready' }, { order_type: 'pos', status: 'delivered' },
+  ];
+  assert.deepEqual(onlineConversion(list, 50), { online: 2, visits: 50, rate: 0.04 });
+  assert.equal(onlineConversion(list, 0).rate, null);
+});
+
+test('Operación: tiempos en cocina y delivery descartan nulos y más de 3 h', () => {
+  const t = (h, m) => new Date(2026, 11, 9, h, m).toISOString();
+  const list = [
+    { confirmed_at: t(12, 0), ready_at: t(12, 10), delivered_at: t(12, 40), delivery_type: 'delivery' },
+    { confirmed_at: t(13, 0), ready_at: t(13, 20), delivered_at: t(13, 30), delivery_type: 'pickup' },
+    { confirmed_at: t(9, 0), ready_at: t(13, 0) },
+    { confirmed_at: null, ready_at: t(14, 0) },
+    { confirmed_at: t(15, 0), ready_at: t(14, 0) },
+  ];
+  assert.deepEqual(kitchenTime(list), { minutes: 15, count: 2 });
+  assert.deepEqual(deliveryTime(list, classifyOrderChannel), { minutes: 30, count: 1 });
+  assert.equal(kitchenTime([]), null);
+});
+
+test('Operación: cancelaciones agrupadas por motivo', () => {
+  const result = cancellations([
+    { status: 'cancelled', cancellation_reason: 'Sin stock' }, { status: 'cancelled', cancellation_reason: ' Sin stock ' },
+    { status: 'cancelled', cancellation_reason: null }, { status: 'delivered' },
+  ]);
+  assert.equal(result.count, 3);
+  assert.equal(result.rate, 0.75);
+  assert.deepEqual(result.reasons, [{ reason: 'Sin stock', count: 2 }, { reason: 'Sin motivo', count: 1 }]);
+});
+
+test('Operación: stock bajo, sin stock en rojo', () => {
+  const items = lowStockItems([
+    { id: 1, name: 'Pan', stock_quantity: 12, low_stock_threshold: 20, unit: 'unit' },
+    { id: 2, name: 'Palta', stock_quantity: 0, low_stock_threshold: 3, unit: 'kg' },
+    { id: 3, name: 'Queso', stock_quantity: 10, low_stock_threshold: 5 },
+    { id: 4, name: 'Sal', stock_quantity: 0, low_stock_threshold: null },
+    { id: 5, name: 'Viejo', stock_quantity: 0, low_stock_threshold: 1, is_active: false },
+  ]);
+  assert.deepEqual(items.map(item => [item.name, item.tone]), [['Palta', 'danger'], ['Pan', 'warning']]);
+});

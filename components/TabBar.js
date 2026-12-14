@@ -21,6 +21,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 export const TAB_BAR_CLEARANCE = 96;
 const FOOTER_HEIGHT = 54;
 const POS_GAP = 12; // separación entre la barra y el botón del POS que flota sobre ella
+// Alto extra que ocupa el POS cuando flota sobre la barra (pantallas con pestañas).
+export const FLOATING_POS_CLEARANCE = FOOTER_HEIGHT + POS_GAP;
 
 function TabButton({ tab: { id, label, Icon }, selected, reduceMotion, onChange }) {
   const [focus] = useState(() => new Animated.Value(selected ? 1 : 0));
