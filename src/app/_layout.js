@@ -10,5 +10,7 @@ export default function Layout() {
     <Stack.Screen name="venta-registrada" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.65, 1], sheetGrabberVisible: true, gestureEnabled: false,
       // iOS 26 desenfoca el borde superior sobre el contenido desplazable: aquí no hay barra que separar.
       scrollEdgeEffects: { top: 'hidden', bottom: 'hidden', left: 'hidden', right: 'hidden' }, animation: 'default', contentStyle: { backgroundColor: SCREEN_BACKGROUND } }} />
+    {/* Detalle de un negocio (super-admin): se empuja con la transición de iOS y se vuelve deslizando. */}
+    <Stack.Screen name="negocio" options={{ animation: 'default', gestureEnabled: true }} />
   </Stack><NewOrderBanner /></OrderExperienceProvider></SkeletonProvider></SafeAreaProvider>;
 }

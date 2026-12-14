@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react-native';
 import { ACCENT_BLUE, ACCENT_BLUE_MUTED } from '../../lib/colors';
 import { Bone, SkeletonSlot } from '../Skeleton';
+import { fmtMoney } from '../../lib/store';
 
 // Piezas compartidas de las pestañas de Reportes: tarjetas blancas (radio 20) sobre el
 // fondo de la pantalla, cifras con números tabulares y color solo para alertas reales.
@@ -18,6 +19,15 @@ const TONE_TEXT = { good: '#1E7B34', bad: '#C4161C', warning: '#B25000', info: A
 
 export const pct = value => `${Math.round((Number(value) || 0) * 100)}%`;
 export const signedPct = value => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(Math.round(value * 100))}%`;
+// "$336 mil" o "$1,2 M": cabe en las tarjetas chicas sin perder la escala.
+export function fmtCompact(value) {
+  const n = Math.round(Number(value) || 0);
+  const abs = Math.abs(n);
+  const sign = n < 0 ? '−' : '';
+  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toLocaleString('es-CL', { maximumFractionDigits: 1 })} M`;
+  if (abs >= 1e5) return `${sign}$${Math.round(abs / 1000).toLocaleString('es-CL')} mil`;
+  return `${sign}${fmtMoney(abs)}`;
+}
 export const plural = (count, one, many) => `${Number(count || 0).toLocaleString('es-CL')} ${count === 1 ? one : many}`;
 
 export function Chip({ tone = 'neutral', label, style }) {

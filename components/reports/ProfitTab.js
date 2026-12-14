@@ -6,22 +6,13 @@ import { fmtMoney } from '../../lib/store';
 import { previousRangeOf } from '../../lib/reports';
 import { discountsOf, periodExpenses, productMargins, profitOf, summarizeExpenses, summarizeReport } from '../../lib/reportData';
 import { Bone } from '../Skeleton';
-import { CHIP, Chip, Divider, Empty, Hero, Kpi, KpiRow, MeterRow, ReportCard, Unavailable, pct, plural } from './ReportUI';
+import { CHIP, Chip, Divider, Empty, Hero, Kpi, KpiRow, MeterRow, ReportCard, Unavailable, fmtCompact, pct, plural } from './ReportUI';
 import { periodPhrase } from './SalesTab';
 
 const VARIABLE_GOAL = 0.35;
 const MIN_COST_COVERAGE = 0.5;
 const NO_EXPENSES = 'Aún no registras gastos en este período. Los gastos se registran en la web.';
 
-// "$336 mil" o "$1,2 M": cabe en las tarjetas chicas sin perder la escala.
-export function fmtCompact(value) {
-  const n = Math.round(Number(value) || 0);
-  const abs = Math.abs(n);
-  const sign = n < 0 ? '−' : '';
-  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toLocaleString('es-CL', { maximumFractionDigits: 1 })} M`;
-  if (abs >= 1e5) return `${sign}$${Math.round(abs / 1000).toLocaleString('es-CL')} mil`;
-  return `${sign}${fmtMoney(abs)}`;
-}
 const signedMoney = value => `${value < 0 ? '−' : ''}${fmtMoney(Math.abs(value))}`;
 
 const GROUPS = [

@@ -4,7 +4,7 @@ import { View, StyleSheet, ActivityIndicator, Text, Pressable } from 'react-nati
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams, usePathname } from 'expo-router';
-import { MAIN_TABS, SELLER_TABS } from './components/MainTabs';
+import { MAIN_TABS, PLATFORM_TAB, SELLER_TABS } from './components/MainTabs';
 import { supabase } from './lib/supabase';
 import { getMyStore, clearStoreCache, peekMyStore } from './lib/store';
 import { isAdminRole } from './lib/roles';
@@ -19,6 +19,8 @@ import LoginScreen from './screens/LoginScreen';
 import { rememberedLogin } from './lib/rememberedLogin';
 import DashboardScreen from './screens/DashboardScreen';
 import ReportsScreen from './screens/ReportsScreen';
+import PlatformScreen from './screens/PlatformScreen';
+import { checkSuperAdmin, clearSuperAdmin, peekSuperAdmin } from './lib/superAdmin';
 import SalesScreen from './screens/SalesScreen';
 import { LoginSkeleton } from './components/Skeleton';
 
@@ -31,7 +33,7 @@ export default function App() {
   const [rememberedAccount, setRememberedAccount] = useState(null);
   const [tab, setTab] = useState(section === 'sales' ? 'sales' : 'dashboard');
   useEffect(() => {
-    if (['dashboard', 'sales', 'reports'].includes(section)) setTab(section);
+    if (['dashboard', 'sales', 'reports', 'platform'].includes(section)) setTab(section);
     if (section === 'sell') {
       router.setParams({ section: 'dashboard' });
       router.navigate('/pos');
@@ -39,6 +41,8 @@ export default function App() {
   }, [section]);
   // Rol del usuario: decide la interfaz. Administradores ven todo; el resto, Vender y Pedidos.
   const [role, setRole] = useState(() => peekMyStore()?.staff?.role || null);
+  // Super-admin de la plataforma: suma la pestaña Negocios (todos los negocios, solo lectura).
+  const [superAdmin, setSuperAdmin] = useState(() => peekSuperAdmin(peekMyStore()?.user?.id) === true);
   const [profileOpen, setProfileOpen] = useState(false);
   // Mensaje para la pantalla de ingreso (p. ej. cuenta desactivada) y error al cargar el negocio.
   const [loginNotice, setLoginNotice] = useState('');
@@ -65,6 +69,8 @@ export default function App() {
         clearTodayWidget();
         setWidgetStore(null);
         setRole(null);
+        setSuperAdmin(false);
+        clearSuperAdmin();
         setProfileOpen(false);
         sellerLanded.current = false;
         setTab('dashboard');
@@ -90,6 +96,7 @@ export default function App() {
         }
         setLoginNotice('');
         setRole(staff?.role || 'cashier');
+        checkSuperAdmin(user.id).then(value => { if (current) setSuperAdmin(value); });
         const { branchIds } = await getMyStore();
         if (current) setWidgetStore({ organizationId: org.id, branchIds, business: org.name, logo: org.logo_url || null });
         setStoreName(org.name);
@@ -186,7 +193,10 @@ export default function App() {
         <View style={[styles.tabPage, tab === 'reports' && styles.tabPageActive]}>
           <ReportsScreen active={focused && tab === 'reports'} />
         </View>
-        <TabBar tabs={MAIN_TABS} active={tab} onChange={(id) => {
+        {superAdmin && <View style={[styles.tabPage, tab === 'platform' && styles.tabPageActive]}>
+          <PlatformScreen active={focused && tab === 'platform'} />
+        </View>}
+        <TabBar tabs={superAdmin ? [...MAIN_TABS, PLATFORM_TAB] : MAIN_TABS} active={tab} onChange={(id) => {
           if (id === 'products') router.push('/products');
           else { setTab(id); router.setParams({ section: id }); }
         }} />

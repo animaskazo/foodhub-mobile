@@ -1,4 +1,4 @@
-import { ChartColumn, LayoutDashboard, ReceiptText, Tags } from 'lucide-react-native';
+import { Building, ChartColumn, LayoutDashboard, ReceiptText, Tags } from 'lucide-react-native';
 export const MAIN_TABS = [
   { id: 'dashboard', label: 'Resumen', Icon: LayoutDashboard },
   { id: 'sales', label: 'Pedidos', Icon: ReceiptText },
@@ -10,3 +10,6 @@ export const MAIN_TABS = [
 export const SELLER_TABS = [
   { id: 'sales', label: 'Pedidos', Icon: ReceiptText },
 ];
+
+// Solo super-admin: todos los negocios de la plataforma.
+export const PLATFORM_TAB = { id: 'platform', label: 'Negocios', Icon: Building };
