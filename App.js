@@ -13,6 +13,7 @@ import CreatePin from './components/CreatePin';
 import { takeLoginMethod } from './lib/pin';
 import { refreshTodayWidget, clearTodayWidget } from './lib/todayWidget';
 import { useOrdersRealtime } from './lib/useOrdersRealtime';
+import { useNewOrderAlerts } from './lib/newOrderAlerts';
 import TabBar from './components/TabBar';
 import LoginScreen from './screens/LoginScreen';
 import { rememberedLogin } from './lib/rememberedLogin';
@@ -120,6 +121,9 @@ export default function App() {
     debounceMs: 1500,
     fallbackMs: 5 * 60 * 1000,
   });
+
+  // Aviso de pedido nuevo (tienda online y WhatsApp) sobre cualquier pantalla.
+  useNewOrderAlerts({ organizationId: widgetStore?.organizationId, branchIds: widgetStore?.branchIds, enabled: !!session && !!widgetStore });
 
   if (checking) {
     return <LoginSkeleton />;

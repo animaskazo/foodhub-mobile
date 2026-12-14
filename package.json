@@ -41,7 +41,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test:experience": "node --test tests/order-experience.test.mjs tests/order-payments.test.mjs tests/product-editor.test.mjs tests/order-chips.test.mjs tests/remembered-login.test.mjs tests/logo-motion.test.mjs"
+    "test:experience": "node --test tests/custom-amount.test.mjs tests/order-experience.test.mjs tests/order-payments.test.mjs tests/product-editor.test.mjs tests/order-chips.test.mjs tests/remembered-login.test.mjs tests/logo-motion.test.mjs"
   },
   "private": true,
   "expo": {

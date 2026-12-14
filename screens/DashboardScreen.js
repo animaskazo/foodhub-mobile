@@ -24,7 +24,6 @@ import {
   updateStorePrepTime,
   peekMyStore,
   clearStoreCache,
-  fmtMoney,
   STATUS_LABELS,
 } from '../lib/store';
 import { summarizePaymentMethods } from '../lib/paymentSummary';
@@ -36,9 +35,11 @@ import OrderStatusSheet from '../components/OrderStatusSheet';
 import BusinessProfile from '../components/BusinessProfile';
 import StoreCover, { COVER_HEIGHT } from '../components/StoreCover';
 import DateRangeFilter from '../components/DateRangeFilter';
-import { presetRange, rangeBounds, shiftDate, summarizePeriod } from '../lib/dateRange';
+import { presetRange, rangeBounds, summarizePeriod } from '../lib/dateRange';
 import { Bone, SkeletonSlot, DashboardOrderCardPlaceholder } from '../components/Skeleton';
-import { DashboardMetricCards, DashboardAnalyticsCarousel, SalesSparkline, summarizeChannels, summarizeDailySales } from '../components/DashboardAnalytics';
+import { summarizeChannels, summarizeHours, summarizeSalesSeries, withPreviousRevenue } from '../components/DashboardAnalytics';
+import SalesBreakdownCard from '../components/SalesBreakdownCard';
+import SalesSummaryCard from '../components/SalesSummaryCard';
 
 export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo, active }) {
   const insets = useSafeAreaInsets();
@@ -74,13 +75,9 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
       setCoverUrl(org.cover_url || null);
       setPrepTime(org.prep_time ?? 0);
       const selectedBounds = rangeBounds(selectedPeriod);
-      const trendStart = new Date(`${shiftDate(selectedPeriod.end, -6)}T00:00:00`).toISOString();
-      const orderBounds = {
-        ...selectedBounds,
-        previousStart: selectedBounds.previousStart < trendStart ? selectedBounds.previousStart : trendStart,
-      };
+      // Período elegido + el anterior (para la comparación); las tendencias usan solo el elegido.
       const [data, visitCount] = await Promise.all([
-        getDashboardPeriod(branchIds, orderBounds, { forceRefresh: force }),
+        getDashboardPeriod(branchIds, selectedBounds, { forceRefresh: force }),
         getStoreVisits(org.id, selectedPeriod, { forceRefresh: force }),
       ]);
       if (id !== request.current) return;
@@ -128,15 +125,19 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
   const analytics = useMemo(() => {
     const selectedPeriod = period.days ? presetRange(period.days) : period;
     const bounds = rangeBounds(selectedPeriod);
-    const currentOrders = periodOrders.filter(order => {
+    const between = (from, to) => periodOrders.filter(order => {
       const createdAt = Date.parse(order.created_at);
-      return createdAt >= Date.parse(bounds.start) && createdAt < Date.parse(bounds.end);
+      return createdAt >= Date.parse(from) && createdAt < Date.parse(to);
     });
-    const trendKeys = Array.from({ length: 7 }, (_, index) => shiftDate(selectedPeriod.end, index - 6));
+    const currentOrders = between(bounds.start, bounds.end);
+    const previousOrders = between(bounds.previousStart, bounds.start);
     return {
-      channels: summarizeChannels(currentOrders),
-      paymentMethods: summarizePaymentMethods(currentOrders),
-      days: summarizeDailySales(periodOrders, trendKeys),
+      channels: withPreviousRevenue(summarizeChannels(currentOrders), summarizeChannels(previousOrders)),
+      paymentMethods: withPreviousRevenue(summarizePaymentMethods(currentOrders), summarizePaymentMethods(previousOrders)),
+      hours: summarizeHours(currentOrders),
+      // Tendencia del período elegido para la tarjeta de resumen (hasta 31 puntos).
+      trend: summarizeSalesSeries(currentOrders, selectedPeriod, 31),
+      range: selectedPeriod,
     };
   }, [period, periodOrders]);
 
@@ -203,38 +204,20 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <>
 
-      <View style={styles.hero} accessibilityState={{ busy: contentLoading }}>
-        <View style={styles.heroTop}>
-          <View style={styles.heroMain}>
-            <SkeletonSlot loading={contentLoading} placeholder={<Bone width={112} height={11} style={{ marginTop: 5 }} />}>
-              <Text style={styles.heroLabel}>{period.days === 1 ? 'Vendido hoy' : 'Ventas del período'}</Text>
-            </SkeletonSlot>
-            <SkeletonSlot loading={contentLoading} placeholder={<Bone width="72%" height={32} style={{ marginTop: 5 }} />}>
-              <Text style={styles.heroValue} numberOfLines={1} adjustsFontSizeToFit>{fmtMoney(summary.revenue)}</Text>
-            </SkeletonSlot>
-          </View>
-          <View style={styles.sparkline}><SkeletonSlot loading={contentLoading} placeholder={<Bone width={82} height={26} radius={6} style={{ marginTop: 3 }} />}><SalesSparkline days={analytics.days} /></SkeletonSlot></View>
-        </View>
-        <SkeletonSlot loading={contentLoading} placeholder={<Bone width="68%" height={10} style={{ marginTop: 6 }} />}>
-        <Text style={styles.heroDelta} numberOfLines={1}>
-          {yesterday > 0
-            ? `${summary.revenue >= yesterday ? '+' : ''}${Math.round(
-                ((summary.revenue - yesterday) / yesterday) * 100
-              )}% vs ${period.days === 1 ? 'ayer' : 'período anterior'} (${fmtMoney(yesterday)})`
-            : 'Sin ventas en el período anterior'}
-        </Text>
-        </SkeletonSlot>
-        <SkeletonSlot loading={contentLoading} placeholder={<View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}><Bone width={28} height={12} /><Bone width={104} height={10} style={{ marginTop: 1 }} /></View>}>
-          <View style={styles.visitsLine}>
-            <Text style={styles.visitsValue}>{visits.toLocaleString('es-CL')}</Text>
-            <Text style={styles.visitsLabel}>visitas en el período</Text>
-          </View>
-        </SkeletonSlot>
-      </View>
-
-      <DashboardMetricCards totalOrders={totalOrders} ticket={summary.ticket} loading={contentLoading} />
+      <SalesSummaryCard
+        label={period.days === 1 ? 'Vendido hoy' : 'Ventas del período'}
+        revenue={summary.revenue}
+        previous={yesterday}
+        previousLabel={period.days === 1 ? 'vs ayer' : 'vs período anterior'}
+        orders={totalOrders}
+        ticket={summary.ticket}
+        visits={visits}
+        series={analytics.trend}
+        range={analytics.range}
+        loading={contentLoading}
+      />
       <Text style={styles.statisticsTitle} accessibilityRole="header">Estadísticas</Text>
-      <DashboardAnalyticsCarousel channels={analytics.channels} methods={analytics.paymentMethods} days={analytics.days} loading={contentLoading} />
+      <SalesBreakdownCard channels={analytics.channels} methods={analytics.paymentMethods} hours={analytics.hours} loading={contentLoading} />
       <View style={styles.filterRow}>
         <SkeletonSlot loading={contentLoading} style={{ flex: 1 }} placeholder={<Bone width={138} height={23} style={{ marginTop: 3 }} />}>
         <Text style={styles.section} numberOfLines={1}>
@@ -401,23 +384,6 @@ const styles = StyleSheet.create({
   // Hero claro para equilibrar el header oscuro (Square: alto
   // contraste negro/blanco, superficies planas, sin degradados).
   filterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 16 },
-  hero: {
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.06)',
-    borderRadius: 20,
-    padding: 16,
-    marginBottom: 16,
-  },
-  heroMain: { flex: 1, minWidth: 0 },
-  heroTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  sparkline: { width: 82, alignItems: 'flex-end', justifyContent: 'center' },
-  heroValue: { lineHeight: 42, color: '#000', fontSize: 34, fontWeight: '800', letterSpacing: -1 },
-  heroLabel: { lineHeight: 18, color: '#8E8E93', fontSize: 13, fontWeight: '600', marginTop: 2 },
-  heroDelta: { minHeight: 16, lineHeight: 16, color: '#6E6E73', fontSize: 11, fontWeight: '600', marginTop: 3 },
-  visitsLine: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 },
-  visitsValue: { lineHeight: 16, color: '#1C1C1E', fontSize: 12, fontWeight: '700' },
-  visitsLabel: { lineHeight: 16, color: '#8E8E93', fontSize: 11 },
   statisticsTitle: { fontSize: 24, lineHeight: 29, fontWeight: '600', color: '#000', marginBottom: 16 },
   section: { fontSize: 24, lineHeight: 29, fontWeight: '600', color: '#000', marginLeft: 0 },
   empty: { padding: 16, paddingLeft: 0, color: '#8E8E93', fontSize: 14 },

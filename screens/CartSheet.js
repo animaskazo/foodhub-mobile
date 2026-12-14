@@ -15,7 +15,8 @@ import {
   Alert,
   Pressable,
 } from 'react-native';
-import { X, Ticket, ChevronRight, Trash2, ShoppingBag } from 'lucide-react-native';
+import { X, Ticket, ChevronRight, Trash2, ShoppingBag, Calculator } from 'lucide-react-native';
+import { CUSTOM_AMOUNT_NAME, isCustomLine } from '../lib/customAmount';
 import * as Haptics from 'expo-haptics';
 import { fmtMoney } from '../lib/store';
 import { orderTotalSummary } from '../lib/orderTotal';
@@ -84,7 +85,11 @@ export default function CartSheet({
                 style={[styles.row, last && styles.rowLast]}
               >
                 {fresh ? <View style={styles.newBar} /> : null}
-                {l.image ? (
+                {isCustomLine(l) ? (
+                  <View style={[styles.thumb, styles.thumbFallback]}>
+                    <Calculator size={20} color="#6E6E73" />
+                  </View>
+                ) : l.image ? (
                   <Image source={{ uri: l.image }} style={styles.thumb} />
                 ) : (
                   <View style={[styles.thumb, styles.thumbFallback]}>
@@ -97,7 +102,8 @@ export default function CartSheet({
                   <Text style={styles.lineName} numberOfLines={2}>
                     {l.name}
                   </Text>
-                  <ProductSelectionSummary line={l} />
+                  {isCustomLine(l) ? (l.name !== CUSTOM_AMOUNT_NAME ? <Text style={styles.customTag}>Monto libre</Text> : null)
+                    : <ProductSelectionSummary line={l} />}
                   <Text style={styles.lineUnit}>
                     {fmtMoney(l.price * qty)}
                   </Text>
@@ -312,6 +318,7 @@ export default function CartSheet({
 }
 
 const styles = StyleSheet.create({
+  customTag: { fontSize: 12, lineHeight: 18, color: '#6E6E73', marginTop: 1 },
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND, paddingTop: 0 },
   tableContext: { marginHorizontal: 16, marginTop: 12, minHeight: 60, borderRadius: 18, backgroundColor: '#FFF', paddingLeft: 10, paddingRight: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
   tableContextPressed: { backgroundColor: '#EDEDEA' },

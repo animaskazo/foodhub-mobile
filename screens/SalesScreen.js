@@ -39,9 +39,9 @@ import {
 } from '../lib/store';
 import { findCachedProductImage } from '../lib/pos';
 import { useOrdersRealtime } from '../lib/useOrdersRealtime';
+import { subscribeOpenOrder } from '../lib/newOrderAlerts';
 import OrderHighlight, { HIGHLIGHT_MS } from '../components/OrderHighlight';
 import { diffOrders, mergeKeepingOlder } from '../lib/orderChanges';
-import { isRemoteChannel, playNewOrderSound } from '../lib/newOrderSound';
 import SearchBar, { SearchButton } from '../components/SearchBar';
 import UserAvatar from '../components/UserAvatar';
 import { useMyProfile } from '../lib/profile';
@@ -177,8 +177,7 @@ export default function SalesScreen({ active, onProfile }) {
     added.forEach(order => ORDER_TABS.forEach(tab => { if (orderMatchesTab(order, tab.id)) newIn[tab.id] = (newIn[tab.id] || 0) + 1; }));
     const above = Object.fromEntries(Object.entries(newIn).filter(([id]) => arrivalHidden(id)));
     if (Object.keys(above).length) setNewAbove(current => Object.fromEntries(ORDER_TABS.map(tab => [tab.id, (current[tab.id] || 0) + (above[tab.id] || 0)])));
-    // Sonido: solo pedidos que nadie del local ingresó (tienda online, WhatsApp).
-    if (added.some(isRemoteChannel)) playNewOrderSound();
+    // El sonido y la vibración los da el aviso global (NewOrderBanner).
   };
 
   // "Listos" va del más nuevo al más antiguo (lo nuevo entra arriba); "Recibidos" y
@@ -259,6 +258,8 @@ export default function SalesScreen({ active, onProfile }) {
   };
 
   React.useEffect(() => { ordersRef.current = orders; }, [orders]);
+  // "Ver pedido" desde el aviso de pedido nuevo: abre su detalle.
+  React.useEffect(() => subscribeOpenOrder(order => setSelected(order)), []);
 
   const handleOrderUpdated = saved => {
     const previous = orders.find(order => order.id === saved.id);

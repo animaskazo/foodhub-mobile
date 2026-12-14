@@ -17,7 +17,7 @@ import {
   Keyboard,
   Alert,
 } from 'react-native';
-import { ShoppingBag, UtensilsCrossed, Lock } from 'lucide-react-native';
+import { ShoppingBag, UtensilsCrossed, Lock, Calculator } from 'lucide-react-native';
 import CashRegister from '../components/CashRegister';
 import { useCashRegister } from '../lib/shifts';
 import { canManageShifts } from '../lib/roles';
@@ -44,6 +44,8 @@ import {
   getPosTables,
 } from '../lib/pos';
 import { makeCartLine } from '../lib/cart';
+import { allowsCustomAmount, customLineFromOrderItem, isCustomLine, makeCustomLine } from '../lib/customAmount';
+import CustomAmountSheet from '../components/CustomAmountSheet';
 import TablePickerSheet from '../components/TablePickerSheet';
 import CartSheet from './CartSheet';
 import ProductSheet from './ProductSheet';
@@ -138,6 +140,9 @@ export default function SellScreen({ active, onBack }) {
   const [cartOpen, setCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [editingLine, setEditingLine] = useState(null);
+  // Monto libre: null = cerrado; { line: null } = nuevo; { line } = editar esa línea.
+  const [customAmount, setCustomAmount] = useState(null);
+  const allowCustomAmount = allowsCustomAmount(register.settings);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [dispatch, setDispatch] = useState(null);
@@ -193,13 +198,32 @@ export default function SellScreen({ active, onBack }) {
 
   const editProduct = (line) => {
     Keyboard.dismiss();
+    if (isCustomLine(line)) { setCustomAmount({ line }); return; }
     const productId = line.productId || line.id.split('|')[0];
     const product = products.find(item => item.id === productId);
     setEditingLine(line);
     setSelectedProduct({ ...product, id: productId, name: line.name, image: line.image, price: line.basePrice ?? product?.price ?? line.price });
   };
 
-  const canEditProduct = line => !line.savedQty && canEditCartLine(line, peekProductOptions(line.productId || line.id.split('|')[0]));
+  const canEditProduct = line => !line.savedQty && (isCustomLine(line) || canEditCartLine(line, peekProductOptions(line.productId || line.id.split('|')[0])));
+
+  // Monto libre: agrega una línea nueva o reemplaza la que se edita (misma clave, misma cantidad).
+  const saveCustomAmount = ({ amount, description }) => {
+    const editing = customAmount?.line;
+    setCart(current => {
+      if (editing && current[editing.key]) {
+        const line = makeCustomLine({ amount, description, qty: current[editing.key].qty, key: editing.key });
+        return { ...current, [line.key]: { ...line, savedQty: current[editing.key].savedQty ?? 0 } };
+      }
+      const line = makeCustomLine({ amount, description });
+      return { ...current, [line.key]: { ...line, savedQty: 0 } };
+    });
+    setCustomAmount(null);
+  };
+  const deleteCustomAmount = line => {
+    setCart(current => { const next = { ...current }; delete next[line.key]; return next; });
+    setCustomAmount(null);
+  };
 
   const changeQty = (id, delta) =>
     setCart((c) => {
@@ -244,6 +268,7 @@ export default function SellScreen({ active, onBack }) {
       if (request !== tableLoadGeneration.current) return;
       const merged = {};
       for (const order of orders) for (const item of (order.order_items || []).filter(row => !row.parent_item_id)) {
+        if (item.item_type === 'custom') { const line = customLineFromOrderItem(item, order.id); merged[line.key] = line; continue; }
         const variantRows = item.order_item_variants || [];
         const extraRows = item.order_item_ingredients || [];
         const variants = variantRows.map(v => ({ groupId: v.variant_group_id, optionId: v.variant_option_id, groupName: v.variant_group_name, optionName: v.variant_option_name, price: Number(v.price_modifier) || 0 }));
@@ -537,6 +562,9 @@ export default function SellScreen({ active, onBack }) {
     }}
   />;
 
+  const customAmountSheet = <CustomAmountSheet visible={!!customAmount} line={customAmount?.line || null}
+    onClose={() => setCustomAmount(null)} onConfirm={saveCustomAmount} onDelete={deleteCustomAmount} />;
+
   const leavePos = () => {
     Keyboard.dismiss();
     if (!lines.length) { onBack(); return; }
@@ -628,9 +656,15 @@ export default function SellScreen({ active, onBack }) {
               : unsavedTotal ? `Cuenta nueva · ${fmtMoney(unsavedTotal)}` : 'Mesa libre'}
             onTitlePress={() => { Keyboard.dismiss(); setTablePickerOpen(true); }}
             titleAccessibilityLabel={selectedTable ? `${selectedTable.name}, cuenta ${fmtMoney(tableAccountTotal)}. Cambiar mesa` : 'Venta directa, sin mesa. Elegir mesa'}
-            action={
-            <SearchButton open={searchOpen} onPress={openSearch} label="Buscar productos" />
-          } />
+            actionWidth={allowCustomAmount ? 88 : 44}
+            action={<View style={styles.headerActions}>
+              {allowCustomAmount && <Pressable onPress={() => { Keyboard.dismiss(); setCustomAmount({ line: null }); }}
+                accessibilityRole="button" accessibilityLabel="Agregar monto libre" accessibilityHint="Cobra un valor que no está en los productos"
+                style={({ pressed }) => [styles.headerIcon, pressed && { opacity: 0.5 }]}>
+                <Calculator size={20} color="#737373" />
+              </Pressable>}
+              <SearchButton open={searchOpen} onPress={openSearch} label="Buscar productos" />
+            </View>} />
       {searchOpen && <SearchBar value={search} onChangeText={setSearch} onCancel={closeSearch}
         placeholder="Buscar productos" inputRef={searchInputRef} />}
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -748,11 +782,12 @@ export default function SellScreen({ active, onBack }) {
       )}
 
       {!cartOpen && productEditor}
+      {!cartOpen && customAmountSheet}
 
       <CartSheet
         onEdit={editProduct}
         canEdit={canEditProduct}
-        editor={cartOpen ? productEditor : null}
+        editor={cartOpen ? <>{productEditor}{customAmountSheet}</> : null}
         visible={cartOpen}
         onClose={() => setCartOpen(false)}
         lines={lines}
@@ -783,6 +818,8 @@ export default function SellScreen({ active, onBack }) {
 }
 
 const styles = StyleSheet.create({
+  headerActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
+  headerIcon: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   catalogToolbar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, backgroundColor: SCREEN_BACKGROUND, paddingBottom: 12 },
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND, overflow: 'hidden' },
   center: {
