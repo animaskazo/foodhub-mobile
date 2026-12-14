@@ -116,3 +116,59 @@ test('Operación: stock bajo, sin stock en rojo', () => {
   ]);
   assert.deepEqual(items.map(item => [item.name, item.tone]), [['Palta', 'danger'], ['Pan', 'warning']]);
 });
+
+import { expandRecurringExpenses, periodExpenses, summarizeExpenses, profitOf, discountsOf, productMargins } from '../lib/reportData.js';
+
+const expenseRows = [
+  { id: 'rent', amount: 310000, expense_date: '2026-10-05', is_recurring: true, category_id: 'c1', expense_categories: { name: 'Arriendo' } },
+  { id: 'food', amount: 9000, expense_date: '2026-12-10', is_recurring: false, category_id: 'c2', expense_categories: { name: 'Insumos' } },
+  { id: 'old', amount: 5000, expense_date: '2026-11-30', is_recurring: false, category_id: 'c2', expense_categories: { name: 'Insumos' } },
+  { id: 'gas', amount: 31000, expense_date: '2026-12-01', is_recurring: true, recurrence_end: '2026-12-08', category_id: 'c3' },
+];
+
+test('Ganancia: gastos recurrentes como la web (una instancia por mes)', () => {
+  const rows = expandRecurringExpenses(expenseRows, '2026-12-01', '2026-12-31');
+  assert.deepEqual(rows.map(row => [row.id, row.expense_date]).sort(), [['food', '2026-12-10'], ['gas', '2026-12-01'], ['rent', '2026-12-05']]);
+});
+
+test('Ganancia: prorratea los recurrentes por los días del período', () => {
+  const week = periodExpenses(expenseRows, { start: '2026-12-08', end: '2026-12-14' });
+  assert.deepEqual(week.map(row => [row.id, Math.round(row.amount)]), [['rent', 70000], ['food', 9000], ['gas', 1000]]);
+  // Un mes completo cuenta el monto entero.
+  const month = periodExpenses(expenseRows, { start: '2026-12-01', end: '2026-12-31' });
+  assert.equal(Math.round(month.find(row => row.id === 'rent').amount), 310000);
+  // Un período que cruza meses suma la parte de cada mes.
+  const cross = periodExpenses([expenseRows[0]], { start: '2026-11-25', end: '2026-12-04' });
+  assert.deepEqual(cross.map(row => [row._month, Math.round(row.amount)]), [['2026-11', 62000], ['2026-12', 40000]]);
+  // Antes de que parta la serie no cuenta.
+  assert.equal(periodExpenses([expenseRows[0]], { start: '2026-09-01', end: '2026-09-30' }).length, 0);
+});
+
+test('Ganancia: resumen de gastos, ganancia y descuentos', () => {
+  const summary = summarizeExpenses(periodExpenses(expenseRows, { start: '2026-12-08', end: '2026-12-14' }));
+  assert.equal(Math.round(summary.fixed), 71000);
+  assert.equal(summary.variable, 9000);
+  assert.equal(summary.byCategory[0].name, 'Arriendo');
+  assert.equal(summary.byCategory[2].name, 'Sin categoría');
+  assert.deepEqual(profitOf(100000, 60000), { profit: 40000, margin: 0.4 });
+  assert.equal(profitOf(0, 1000).margin, null);
+  assert.equal(discountsOf([{ status: 'delivered', discount_amount: 500 }, { status: 'cancelled', discount_amount: 900 }, { status: 'ready' }]), 500);
+});
+
+test('Ganancia: margen vs popularidad y cobertura de costos', () => {
+  const item = (id, name, qty, price) => ({ product_id: id, product_name: name, quantity: qty, unit_price: price });
+  const list = [{ status: 'delivered', order_items: [
+    item('a', 'Burger', 10, 5000), item('b', 'Nuggets', 12, 4000), item('c', 'Papas', 2, 3000),
+    item('d', 'Ensalada', 1, 4000), item('e', 'Sin costo', 1, 1000), { product_id: 'x', quantity: 1, unit_price: 900, parent_item_id: 'p' },
+  ] }];
+  const result = productMargins(list, [
+    { id: 'a', cost_price: 2000 }, { id: 'b', cost_price: 3000 }, { id: 'c', cost_price: 600 }, { id: 'd', cost_price: 3500 }, { id: 'e', cost_price: 0 },
+  ]);
+  assert.equal(result.missing, 1);
+  assert.equal(Math.round(result.coverage * 100), 99);
+  assert.deepEqual(result.groups.stars.map(p => p.name), ['Burger']);
+  assert.deepEqual(result.groups.raise.map(p => p.name), ['Nuggets']);
+  assert.deepEqual(result.groups.promote.map(p => p.name), ['Papas']);
+  assert.deepEqual(result.groups.review.map(p => p.name), ['Ensalada']);
+  assert.equal(result.topProfit[0].name, 'Burger');
+});
