@@ -68,27 +68,29 @@ export default function ReportsScreen({ active }) {
 
   const range = useMemo(() => (period.days ? presetRange(period.days) : period), [period]);
   const bounds = useMemo(() => rangeBounds(range), [range]);
-  const extrasKey = `${tab}:${range.start}:${range.end}`;
+  const periodKey = `${range.start}:${range.end}`;
+  const extrasKey = `${tab}:${periodKey}`;
 
   // Pedidos del período (y del anterior), al activar la pestaña o cambiar el período.
   useEffect(() => {
     if (!active) return undefined;
     let live = true;
     fetchReport(bounds)
-      .then(next => { if (live) { setData(next); setError(''); } },
+      .then(next => { if (live) { setData({ ...next, periodKey }); setError(''); } },
         err => { if (live) setError(err?.message || 'No se pudieron cargar los reportes.'); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [active, bounds]);
+  }, [active, bounds, periodKey]);
 
   // Datos propios de la pestaña abierta, una vez por período.
   useEffect(() => {
-    if (!active || !data || requested.current.has(extrasKey)) return;
+    // Espera los pedidos del período elegido (no los del anterior, que siguen en pantalla mientras carga).
+    if (!active || data?.periodKey !== periodKey || requested.current.has(extrasKey)) return;
     requested.current.add(extrasKey);
     fetchExtras(tab, { range, bounds, orders: data.orders })
       .then(result => setExtras(current => ({ ...current, [extrasKey]: result || {} })))
       .catch(err => setExtras(current => ({ ...current, [extrasKey]: { error: err?.message || 'No disponible' } })));
-  }, [active, data, extrasKey, tab, range, bounds]);
+  }, [active, data, periodKey, extrasKey, tab, range, bounds]);
 
   // Cambio de pestaña: el contenido nuevo entra con un fundido corto (sin desplazamiento).
   useEffect(() => {
@@ -101,7 +103,7 @@ export default function ReportsScreen({ active }) {
     setRefreshing(true);
     try {
       const next = await fetchReport(bounds, true);
-      setData(next);
+      setData({ ...next, periodKey });
       setError('');
       const result = await fetchExtras(tab, { range, bounds, orders: next.orders }, true).catch(err => ({ error: err?.message || 'No disponible' }));
       requested.current.add(extrasKey);

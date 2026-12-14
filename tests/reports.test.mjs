@@ -172,3 +172,56 @@ test('Ganancia: margen vs popularidad y cobertura de costos', () => {
   assert.deepEqual(result.groups.review.map(p => p.name), ['Ensalada']);
   assert.equal(result.topProfit[0].name, 'Burger');
 });
+
+import { normalizePhone, customerIdentity, abbreviateName, daysAgoPhrase, customerStats, reviewSummary } from '../lib/reportData.js';
+
+test('Clientes: identidad por customer_id o teléfono normalizado', () => {
+  assert.equal(normalizePhone('+56 9 8765 4321'), '987654321');
+  assert.equal(normalizePhone('9 8765 4321'), '987654321');
+  assert.equal(normalizePhone('123'), '');
+  assert.equal(customerIdentity({ customer_id: 'u1', customer_phone: '+56987654321' }), 'id:u1');
+  assert.equal(customerIdentity({ customer_phone: '+56 9 8765 4321' }), 'tel:987654321');
+  assert.equal(customerIdentity({ customer_name: 'Mesón' }), null);
+  assert.equal(abbreviateName('camila rojas pérez'), 'Camila R.');
+  assert.equal(abbreviateName('Diego'), 'Diego');
+  assert.equal(abbreviateName(''), 'Cliente');
+  const now = new Date(2026, 11, 14, 10);
+  assert.equal(daysAgoPhrase(new Date(2026, 11, 14, 1).toISOString(), now), 'hoy');
+  assert.equal(daysAgoPhrase(new Date(2026, 11, 13, 23).toISOString(), now), 'ayer');
+  assert.equal(daysAgoPhrase(new Date(2026, 11, 9, 12).toISOString(), now), 'hace 5 días');
+});
+
+test('Clientes: únicos, vuelven, nuevos vs recurrentes y cobertura', () => {
+  const start = new Date(2026, 11, 8).toISOString();
+  const o = (key, total, day, extra = {}) => ({ status: 'delivered', total, created_at: new Date(2026, 11, day, 13).toISOString(), ...key, ...extra });
+  const list = [
+    o({ customer_id: 'a', customer_name: 'Camila Rojas' }, 10000, 9), o({ customer_id: 'a' }, 20000, 11),
+    o({ customer_phone: '+56 9 1111 2222', customer_name: 'Diego Paz' }, 5000, 10),
+    o({ customer_phone: '911112222' }, 5000, 12),
+    o({ customer_phone: '933334444', customer_name: 'Vale' }, 8000, 12),
+    o({ customer_id: 'z' }, 7000, 12),
+    o({}, 9000, 12), o({ customer_id: 'x' }, 9000, 12, { status: 'cancelled' }),
+  ];
+  const stats = customerStats(list, [{ customer_id: 'z', created_at: new Date(2026, 10, 2).toISOString(), status: 'delivered' }], start);
+  assert.equal(stats.unique, 4);
+  assert.equal(Math.round(stats.coverage * 100), 86);
+  assert.equal(stats.returningRate, 0.75);
+  assert.equal(stats.fresh.count, 1);
+  assert.equal(stats.returning.count, 3);
+  assert.equal(Math.round(stats.returning.share * 100), 85);
+  assert.equal(stats.averageSpend, 13750);
+  assert.deepEqual(stats.top.map(row => [row.name, row.orders, row.total]), [['Camila Rojas', 2, 30000], ['Diego Paz', 2, 10000], ['Vale', 1, 8000]]);
+});
+
+test('Clientes: resumen de reseñas y la última mala', () => {
+  const summary = reviewSummary([
+    { rating: 5, submitted_at: '2026-12-10' }, { rating: 4, submitted_at: '2026-12-11' },
+    { rating: 2, comment: 'Llegó fría', submitted_at: '2026-12-12', order_number: '0412' },
+    { rating: 1, comment: 'Vieja', submitted_at: '2026-12-09' }, { rating: 9 },
+  ]);
+  assert.equal(summary.total, 4);
+  assert.equal(summary.average, 3);
+  assert.deepEqual(summary.distribution.map(row => row.count), [1, 1, 0, 1, 1]);
+  assert.equal(summary.low.comment, 'Llegó fría');
+  assert.equal(reviewSummary([]).average, null);
+});
