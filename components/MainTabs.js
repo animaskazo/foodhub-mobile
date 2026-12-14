@@ -1,7 +1,8 @@
-import { LayoutDashboard, ReceiptText, Tags } from 'lucide-react-native';
+import { ChartColumn, LayoutDashboard, ReceiptText, Tags } from 'lucide-react-native';
 export const MAIN_TABS = [
   { id: 'dashboard', label: 'Resumen', Icon: LayoutDashboard },
   { id: 'sales', label: 'Pedidos', Icon: ReceiptText },
+  { id: 'reports', label: 'Reportes', Icon: ChartColumn },
   { id: 'products', label: 'Productos', Icon: Tags },
 ];
 

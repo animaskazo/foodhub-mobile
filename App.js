@@ -18,6 +18,7 @@ import TabBar from './components/TabBar';
 import LoginScreen from './screens/LoginScreen';
 import { rememberedLogin } from './lib/rememberedLogin';
 import DashboardScreen from './screens/DashboardScreen';
+import ReportsScreen from './screens/ReportsScreen';
 import SalesScreen from './screens/SalesScreen';
 import { LoginSkeleton } from './components/Skeleton';
 
@@ -30,7 +31,7 @@ export default function App() {
   const [rememberedAccount, setRememberedAccount] = useState(null);
   const [tab, setTab] = useState(section === 'sales' ? 'sales' : 'dashboard');
   useEffect(() => {
-    if (['dashboard', 'sales'].includes(section)) setTab(section);
+    if (['dashboard', 'sales', 'reports'].includes(section)) setTab(section);
     if (section === 'sell') {
       router.setParams({ section: 'dashboard' });
       router.navigate('/pos');
@@ -181,6 +182,9 @@ export default function App() {
         </View>
         <View style={[styles.tabPage, tab === 'sales' && styles.tabPageActive]}>
           <SalesScreen active={focused && tab === 'sales'} />
+        </View>
+        <View style={[styles.tabPage, tab === 'reports' && styles.tabPageActive]}>
+          <ReportsScreen active={focused && tab === 'reports'} />
         </View>
         <TabBar tabs={MAIN_TABS} active={tab} onChange={(id) => {
           if (id === 'products') router.push('/products');

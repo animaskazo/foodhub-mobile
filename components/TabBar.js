@@ -17,9 +17,10 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Espacio libre que las pantallas deben dejar abajo para que el
-// contenido nunca quede oculto tras la barra flotante.
+// contenido nunca quede oculto tras la barra flotante (y el botón del POS encima).
 export const TAB_BAR_CLEARANCE = 96;
 const FOOTER_HEIGHT = 54;
+const POS_GAP = 12; // separación entre la barra y el botón del POS que flota sobre ella
 
 function TabButton({ tab: { id, label, Icon }, selected, reduceMotion, onChange }) {
   const [focus] = useState(() => new Animated.Value(selected ? 1 : 0));
@@ -86,7 +87,8 @@ export default function TabBar({ tabs, active, onChange }) {
             reduceMotion={reduceMotion !== false} onChange={onChange} />)}
         </View>
       </View>}
-      <View style={styles.posWrap}>
+      {/* El POS flota sobre la barra, en la esquina derecha; sin barra (vendedor) queda en su lugar. */}
+      <View style={[styles.posWrap, tabs.length > 1 && styles.posAbove]}>
       <Pressable accessibilityRole="button" accessibilityLabel={draftCount ? `Continuar venta, ${draftCount} productos` : 'Abrir punto de venta'}
         onPress={() => {
           Haptics.selectionAsync().catch(() => {});
@@ -97,7 +99,7 @@ export default function TabBar({ tabs, active, onChange }) {
         {draftCount > 0 && <View style={styles.draftBadge}><Text style={styles.draftCount}>{draftCount > 99 ? '99+' : draftCount}</Text></View>}
       </Pressable>
       </View>
-      {draftCount > 0 && <View pointerEvents="none" style={styles.draftCaption}><Text style={styles.draftCaptionText}>Continuar venta</Text></View>}
+      {draftCount > 0 && <View pointerEvents="none" style={[styles.draftCaption, tabs.length > 1 && styles.draftCaptionAbove]}><Text style={styles.draftCaptionText}>Continuar venta</Text></View>}
     </View>
   );
 }
@@ -114,11 +116,15 @@ const styles = StyleSheet.create({
   draftCaption: { position: 'absolute', right: 0, bottom: 64, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E5E5EA' },
   draftCaptionText: { fontSize: 12, fontWeight: '600', color: '#111' },
   posWrap: { position: 'absolute', top: 0, right: 0, width: FOOTER_HEIGHT, height: FOOTER_HEIGHT },
+  posAbove: { top: -(FOOTER_HEIGHT + POS_GAP) },
+  draftCaptionAbove: { bottom: undefined, top: -(FOOTER_HEIGHT + POS_GAP) + 12, right: FOOTER_HEIGHT + 10 },
   posButton: { borderRadius: BUTTON_RADIUS,
     width: FOOTER_HEIGHT, height: FOOTER_HEIGHT,  backgroundColor: ACCENT_BLUE, borderWidth: 1, borderColor: ACCENT_BLUE,
     alignItems: 'center', justifyContent: 'center',
+    // Sombra suave: al flotar sobre el contenido necesita separarse del fondo.
+    shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 6 },
   },
-  bar: { position: 'absolute', top: 0, left: 0, right: FOOTER_HEIGHT + 12, height: FOOTER_HEIGHT, backgroundColor: '#fff', borderRadius: 18, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: '#D8D8D8' },
+  bar: { position: 'absolute', top: 0, left: 0, right: 0, height: FOOTER_HEIGHT, backgroundColor: '#fff', borderRadius: 18, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: '#D8D8D8' },
   row: {
     flex: 1,
     flexDirection: 'row',
