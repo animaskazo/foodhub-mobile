@@ -7,7 +7,8 @@ import { CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Check } from 'luc
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dateKey, localDate, presetRange, rangeLabel } from '../lib/dateRange';
 
-export default function DateRangeFilter({ value, onChange }) {
+// renderTrigger(show): reemplaza el botón por otro disparador (p. ej. el título de la pantalla).
+export default function DateRangeFilter({ value, onChange, renderTrigger }) {
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -34,13 +35,13 @@ export default function DateRangeFilter({ value, onChange }) {
     <Text style={[s.chipText, selected && s.white]}>{label}</Text>
   </Pressable>;
   return <>
-    <Pressable accessibilityRole="button" accessibilityLabel={`Filtrar por fecha: ${rangeLabel(value)}`}
+    {renderTrigger ? renderTrigger(show) : <Pressable accessibilityRole="button" accessibilityLabel={`Filtrar por fecha: ${rangeLabel(value)}`}
       accessibilityState={{ expanded: open }} onPress={show}
       style={({ pressed }) => [s.trigger, pressed && { opacity: 0.65 }]}>
       <CalendarDays size={17} color="#1C1C1E" />
       <Text style={s.triggerText}>{rangeLabel(value)}</Text>
       <ChevronDown size={16} color="#6E6E73" />
-    </Pressable>
+    </Pressable>}
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={() => setOpen(false)}>
         <View accessibilityViewIsModal style={[s.sheet, { paddingBottom: Math.max(20, insets.bottom) }]}>
           <ScreenHeader title="Filtrar por fecha" onClose={() => setOpen(false)} style={{ marginHorizontal: -20 }} />
