@@ -12,7 +12,7 @@ import { ACCENT_BLUE } from '../lib/colors';
 import ScreenHeader from '../components/ScreenHeader';
 import { Bone } from '../components/Skeleton';
 import { summarizeChannels } from '../components/DashboardAnalytics';
-import { Chip, Divider, Empty, Hero, KV, Kpi, KpiRow, MeterRow, ReportCard, Unavailable, VBars, plural, signedPct } from '../components/reports/ReportUI';
+import { Chip, Divider, Empty, Hero, KV, Kpi, KpiRow, ReportCard, Unavailable, VBars, plural, signedPct } from '../components/reports/ReportUI';
 import { BusinessLogo } from './PlatformScreen';
 import { CourtesyCard, SubscriptionCard } from '../components/platform/SubscriptionCards';
 import { fmtMoney, STATUS_LABELS } from '../lib/store';
@@ -40,6 +40,19 @@ const SECTIONS = [
   { key: 'team', label: 'Equipo' },
   { key: 'settings', label: 'Configuración' },
 ];
+
+// Fila de la sección Ventas: nombre y cifra arriba, contexto en gris debajo y una barra
+// fina y suave. Más aire que MeterRow para que la lista se lea de un vistazo.
+function SalesRow({ label, value, caption, ratio, first }) {
+  return <View style={[s.salesRow, !first && s.salesRowGap]} accessible accessibilityLabel={`${label}: ${value}${caption ? `, ${caption}` : ''}`}>
+    <View style={s.salesTop}>
+      <Text style={s.salesLabel} numberOfLines={1}>{label}</Text>
+      <Text style={s.salesValue} numberOfLines={1}>{value}</Text>
+    </View>
+    {caption ? <Text style={s.salesCaption} numberOfLines={1}>{caption}</Text> : null}
+    <View style={s.salesTrack}><View style={[s.salesFill, { width: `${Math.max(0.02, Math.min(1, ratio || 0)) * 100}%` }]} /></View>
+  </View>;
+}
 
 // Detalle de un negocio para el super-admin (solo lectura): estado, ventas de 30 días
 // comparadas con los 30 anteriores, canales, pagos, más vendidos, equipo y configuración.
@@ -202,20 +215,19 @@ export default function BusinessDetailScreen({ id }) {
 
       {key === 'sales' ? <>
       {!busy && !report.channels.length && !report.methods.length && !report.top.length ? <ReportCard><Empty text={ordersError ? 'Los pedidos no están disponibles por ahora.' : 'Sin ventas en los últimos 30 días.'} /></ReportCard> : null}
-      {!busy && report.channels.length ? <ReportCard title="Por canal">
-        {report.channels.map((item, index) => <MeterRow key={item.key} last={index === report.channels.length - 1} label={item.label}
-          value={fmtMoney(item.revenue)} detail={`${item.percent}%`} ratio={item.revenue / channelMax} />)}
+      {!busy && report.channels.length ? <ReportCard title="Por canal" style={s.salesCard}>
+        {report.channels.map((item, index) => <SalesRow key={item.key} first={index === 0} label={item.label}
+          value={fmtMoney(item.revenue)} caption={`${item.percent}% · ${plural(item.count, 'pedido', 'pedidos')}`} ratio={item.revenue / channelMax} />)}
       </ReportCard> : null}
 
-      {!busy && report.methods.length ? <ReportCard title="Métodos de pago">
-        {report.methods.map((item, index) => <MeterRow key={item.key} last={index === report.methods.length - 1} label={item.label}
-          value={fmtMoney(item.revenue)} detail={`${item.percent}%`} ratio={item.revenue / methodMax} />)}
+      {!busy && report.methods.length ? <ReportCard title="Métodos de pago" style={s.salesCard}>
+        {report.methods.map((item, index) => <SalesRow key={item.key} first={index === 0} label={item.label}
+          value={fmtMoney(item.revenue)} caption={`${item.percent}% · ${plural(item.count, 'pedido', 'pedidos')}`} ratio={item.revenue / methodMax} />)}
       </ReportCard> : null}
 
-      {!busy && report.top.length ? <ReportCard title="Más vendidos" subtitle="Por unidades, últimos 30 días.">
-        {report.top.map((item, index) => <MeterRow key={item.name} last={index === report.top.length - 1} label={item.name}
-          value={item.qty.toLocaleString('es-CL')} detail={fmtMoney(item.revenue)} ratio={item.qty / topMax}
-          a11y={`${item.name}: ${item.qty} vendidos, ${fmtMoney(item.revenue)}`} />)}
+      {!busy && report.top.length ? <ReportCard title="Más vendidos" subtitle="Por unidades, últimos 30 días." style={s.salesCard}>
+        {report.top.map((item, index) => <SalesRow key={item.name} first={index === 0} label={`${index + 1}. ${item.name}`}
+          value={plural(item.qty, 'unidad', 'unidades')} caption={fmtMoney(item.revenue)} ratio={item.qty / topMax} />)}
       </ReportCard> : null}
 
       </> : null}
@@ -302,6 +314,15 @@ const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#fff' },
   screen: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
   content: { padding: 16, paddingBottom: TAB_BAR_CLEARANCE + FLOATING_POS_CLEARANCE + 16 },
+  salesCard: { padding: 20, marginBottom: 16 },
+  salesRow: { marginTop: 18 },
+  salesRowGap: { marginTop: 26 },
+  salesTop: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
+  salesLabel: { flex: 1, minWidth: 0, fontSize: 16, lineHeight: 21, color: '#000' },
+  salesValue: { fontSize: 16, lineHeight: 21, fontWeight: '600', color: '#000', fontVariant: ['tabular-nums'] },
+  salesCaption: { fontSize: 13, lineHeight: 18, color: '#8E8E93', marginTop: 2, fontVariant: ['tabular-nums'] },
+  salesTrack: { height: 4, borderRadius: 2, backgroundColor: '#F2F2F0', overflow: 'hidden', marginTop: 10 },
+  salesFill: { height: '100%', borderRadius: 2, backgroundColor: ACCENT_BLUE, opacity: 0.55 },
   menu: { flexGrow: 0, backgroundColor: '#fff' },
   menuContent: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12, gap: 8 },
   chip: { height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: CONTROL_FILL, alignItems: 'center', justifyContent: 'center' },
