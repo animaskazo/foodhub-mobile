@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as Haptics from 'expo-haptics';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -15,7 +16,7 @@ import { Chip, Divider, Empty, Hero, KV, Kpi, KpiRow, MeterRow, ReportCard, Unav
 import { BusinessLogo } from './PlatformScreen';
 import { CourtesyCard, SubscriptionCard } from '../components/platform/SubscriptionCards';
 import { fmtMoney, STATUS_LABELS } from '../lib/store';
-import { SCREEN_BACKGROUND } from '../lib/surfaces';
+import { CONTROL_FILL, SCREEN_BACKGROUND } from '../lib/surfaces';
 import { roleLabel } from '../lib/roles';
 import { getBusinessDetail } from '../lib/superAdmin';
 import { summarizePaymentMethods } from '../lib/paymentSummary';
@@ -30,6 +31,15 @@ const DAY_MONTH = new Intl.DateTimeFormat('es-CL', { day: 'numeric', month: 'sho
 const TIME = new Intl.DateTimeFormat('es-CL', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const clean = text => text.replace(/\./g, '');
 const yesNo = value => (value ? 'Activo' : 'No');
+// Subsecciones del detalle, en el orden del menú de chips.
+const SECTIONS = [
+  { key: 'summary', label: 'Resumen' },
+  { key: 'subscription', label: 'Suscripción' },
+  { key: 'sales', label: 'Ventas' },
+  { key: 'orders', label: 'Pedidos' },
+  { key: 'team', label: 'Equipo' },
+  { key: 'settings', label: 'Configuración' },
+];
 
 // Detalle de un negocio para el super-admin (solo lectura): estado, ventas de 30 días
 // comparadas con los 30 anteriores, canales, pagos, más vendidos, equipo y configuración.
@@ -38,6 +48,20 @@ export default function BusinessDetailScreen({ id }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [section, setSection] = useState('summary');
+  const scrollRef = useRef(null);
+  const chipsRef = useRef(null);
+  const chipFrames = useRef({});
+
+  // Cambia de subsección: vuelve arriba y deja el chip elegido a la vista.
+  const choose = key => {
+    if (key === section) { scrollRef.current?.scrollTo({ y: 0, animated: true }); return; }
+    Haptics.selectionAsync().catch(() => {});
+    setSection(key);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    const frame = chipFrames.current[key];
+    if (frame) chipsRef.current?.scrollTo({ x: Math.max(0, frame.x - 16 - (frame.index ? 24 : 0)), animated: true });
+  };
 
   useEffect(() => {
     if (!id) return undefined;
@@ -109,12 +133,24 @@ export default function BusinessDetailScreen({ id }) {
       style={({ pressed }) => [s.headerButton, pressed && { opacity: 0.5 }]}>
       <ExternalLink size={20} color="#737373" />
     </Pressable> : null} />
+    <ScrollView ref={chipsRef} horizontal showsHorizontalScrollIndicator={false} style={s.menu} contentContainerStyle={s.menuContent}
+      accessibilityRole="tablist">
+      {SECTIONS.map((item, index) => {
+        const selected = section === item.key;
+        return <Pressable key={item.key} onPress={() => choose(item.key)} accessibilityRole="tab" accessibilityState={{ selected }}
+          onLayout={event => { chipFrames.current[item.key] = { x: event.nativeEvent.layout.x, index }; }}
+          style={({ pressed }) => [s.chip, selected && s.chipSelected, pressed && !selected && { opacity: 0.7 }]}>
+          <Text style={[s.chipText, selected && s.chipTextSelected]}>{item.label}</Text>
+        </Pressable>;
+      })}
+    </ScrollView>
     <View style={s.screen}>
-    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+    <ScrollView ref={scrollRef} contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
       {error ? <Text style={s.error}>{error}</Text> : null}
 
+      {section === 'summary' ? <>
       <View style={s.identity} accessibilityState={{ busy }}>
         {busy ? <Bone width={56} height={56} radius={15} /> : <BusinessLogo uri={org?.logo_url} name={org?.name} size={56} />}
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
@@ -138,10 +174,15 @@ export default function BusinessDetailScreen({ id }) {
         <ExternalLink size={18} color={ACCENT_BLUE} />
       </Pressable> : null}
 
+      </> : null}
+
+      {section === 'subscription' ? <>
       <SubscriptionCard loading={busy} result={data?.subscription} payments={data?.payments} />
       <CourtesyCard loading={busy} organizationId={id} businessName={org?.name} result={data?.subscription}
         history={data?.courtesyHistory} onChanged={refresh} />
+      </> : null}
 
+      {section === 'summary' ? <>
       <Hero loading={busy} label={`Ventas · últimos ${DAYS} días`} value={ordersError ? '—' : fmtMoney(report.revenue)}
         delta={report.change == null || ordersError ? null : { tone: Math.round(report.change * 100) > 0 ? 'up' : Math.round(report.change * 100) < 0 ? 'down' : 'flat', text: `${signedPct(report.change)} vs 30 días anteriores` }}
         note={ordersError ? 'Los pedidos no están disponibles por ahora.' : `Último pedido ${lastActivity(report.lastOrderAt)}.`} />
@@ -160,6 +201,10 @@ export default function BusinessDetailScreen({ id }) {
           items={report.days.buckets.map(bucket => ({ key: bucket.key, value: bucket.revenue, label: String(bucket.date.getDate()), a11y: `${clean(DAY_MONTH.format(bucket.date))}: ${fmtMoney(bucket.revenue)}` }))} /> : null}
       </ReportCard>
 
+      </> : null}
+
+      {section === 'sales' ? <>
+      {!busy && !report.channels.length && !report.methods.length && !report.top.length ? <ReportCard><Empty text={ordersError ? 'Los pedidos no están disponibles por ahora.' : 'Sin ventas en los últimos 30 días.'} /></ReportCard> : null}
       {!busy && report.channels.length ? <ReportCard title="Por canal">
         {report.channels.map((item, index) => <MeterRow key={item.key} last={index === report.channels.length - 1} label={item.label}
           value={fmtMoney(item.revenue)} detail={`${item.percent}%`} ratio={item.revenue / channelMax} />)}
@@ -176,7 +221,9 @@ export default function BusinessDetailScreen({ id }) {
           a11y={`${item.name}: ${item.qty} vendidos, ${fmtMoney(item.revenue)}`} />)}
       </ReportCard> : null}
 
-      <ReportCard loading={busy} title="Últimos pedidos">
+      </> : null}
+
+      {section === 'orders' ? <ReportCard loading={busy} title="Últimos pedidos">
         {data?.recent?.error ? <Unavailable /> : recent.length ? recent.map((order, index) => <View key={order.id}>
           {index > 0 ? <Divider /> : null}
           <View style={s.order} accessible accessibilityLabel={`Pedido ${order.order_number}, ${order.customer_name || 'sin cliente'}, ${STATUS_LABELS[order.status] || order.status}, ${fmtMoney(order.total)}`}>
@@ -187,9 +234,9 @@ export default function BusinessDetailScreen({ id }) {
             <Text style={s.orderTotal}>{fmtMoney(order.total)}</Text>
           </View>
         </View>) : !busy ? <Empty text="Este negocio aún no tiene pedidos." /> : null}
-      </ReportCard>
+      </ReportCard> : null}
 
-      <ReportCard loading={busy} title="Equipo" subtitle={staff.length ? plural(staff.length, 'persona', 'personas') : null}>
+      {section === 'team' ? <ReportCard loading={busy} title="Equipo" subtitle={staff.length ? plural(staff.length, 'persona', 'personas') : null}>
         {data?.staff?.error ? <Unavailable /> : staff.length ? staff.map((member, index) => <View key={member.id}>
           {index > 0 ? <Divider /> : null}
           <View style={s.member} accessible accessibilityLabel={`${member.full_name || 'Sin nombre'}, ${roleLabel(member.role)}${member.is_active === false ? ', inactivo' : ''}`}>
@@ -198,9 +245,9 @@ export default function BusinessDetailScreen({ id }) {
             <Text style={s.memberRole}>{roleLabel(member.role)}</Text>
           </View>
         </View>) : !busy ? <Empty text="Sin personas registradas." /> : null}
-      </ReportCard>
+      </ReportCard> : null}
 
-      <ReportCard loading={busy} title="Configuración">
+      {section === 'settings' ? <ReportCard loading={busy} title="Configuración">
         {org ? <View style={{ marginTop: 8 }}>
           <KV label="Productos" value={products ? `${products.available} de ${products.total} disponibles` : '—'} />
           <KV label="WhatsApp" value={yesNo(org.whatsapp_inbox_enabled)} />
@@ -212,7 +259,7 @@ export default function BusinessDetailScreen({ id }) {
           {org.address ? <Text style={s.address}>{org.address}</Text> : null}
           {org.force_closed && org.closed_message ? <Text style={s.address}>Mensaje de cierre: {org.closed_message}</Text> : null}
         </View> : !busy ? <Unavailable /> : null}
-      </ReportCard>
+      </ReportCard> : null}
     </ScrollView>
     </View>
     <TabBar tabs={adminTabs()} active="platform" onChange={id => {
@@ -226,6 +273,12 @@ const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#fff' },
   screen: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
   content: { padding: 16, paddingBottom: TAB_BAR_CLEARANCE + FLOATING_POS_CLEARANCE + 16 },
+  menu: { flexGrow: 0, backgroundColor: '#fff' },
+  menuContent: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12, gap: 8 },
+  chip: { height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: CONTROL_FILL, alignItems: 'center', justifyContent: 'center' },
+  chipSelected: { backgroundColor: '#000' },
+  chipText: { fontSize: 15, fontWeight: '600', color: '#000' },
+  chipTextSelected: { color: '#fff' },
   headerButton: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   storeLink: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, backgroundColor: '#fff', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 12, marginBottom: 10 },
   storeLabel: { fontSize: 13, color: '#8E8E93' },
