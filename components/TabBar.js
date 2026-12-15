@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
   bar: { position: 'absolute', top: 0, left: 0, right: 0, height: BAR_HEIGHT, backgroundColor: '#fff', borderRadius: BAR_HEIGHT / 2,
     borderWidth: StyleSheet.hairlineWidth, borderColor: '#DCDCDC',
     // Sombra suave en lugar de un borde marcado: la barra flota sin pesar.
-    shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
+    shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 24, shadowOffset: { width: 0, height: 8 } },
   row: {
     flex: 1,
     flexDirection: 'row',
