@@ -64,7 +64,7 @@ test('Negocios: enlace público de cada tienda', () => {
   assert.equal(storeUrl(''), null);
 });
 
-import { countSubscriptionGroups, courtesyEndsAt, courtesyState, subscriptionState } from '../lib/platformData.js';
+import { courtesyEndsAt, courtesyState, subscriptionState } from '../lib/platformData.js';
 
 const NOW = new Date(2026, 11, 14, 12).getTime();
 const inDays = n => new Date(NOW + n * 86400000).toISOString();
@@ -102,13 +102,13 @@ test('Cortesía: vigencia, bloqueo por cobro en curso y nueva fecha', () => {
   assert.equal(courtesyEndsAt({ status: 'expired' }, 7, NOW), inDays(7));
 });
 
-test('Negocios: estado de suscripción por fila y conteo por grupo', () => {
+test('Negocios: estado de suscripción por fila', () => {
   const { rows } = summarizePlatform({
     organizations: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }],
     orders: [], subscriptions: [{ organization_id: 'a', status: 'active' }, { organization_id: 'b', status: 'past_due' }],
     now: new Date(NOW),
   });
   assert.equal(rows.find(row => row.id === 'c').subscription.group, 'trial');
-  assert.deepEqual(countSubscriptionGroups(rows), { paying: 1, trial: 1, courtesy: 0, attention: 1, legacy: 0, cancelled: 0 });
+  assert.equal(rows.find(row => row.id === 'b').subscription.label, 'Morosa');
   assert.equal(summarizePlatform({ organizations: [{ id: 'a' }], orders: [], now: new Date(NOW) }).rows[0].subscription, null);
 });

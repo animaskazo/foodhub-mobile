@@ -10,10 +10,9 @@ import { FLOATING_POS_CLEARANCE, TAB_BAR_CLEARANCE } from '../components/TabBar'
 import { CHIP, Chip, Empty, Hero, Kpi, KpiRow, SectionTitle, Unavailable, fmtCompact, plural, signedPct } from '../components/reports/ReportUI';
 import { ACCENT_BLUE } from '../lib/colors';
 import { fmtMoney } from '../lib/store';
-import { CONTROL_FILL, SCREEN_BACKGROUND } from '../lib/surfaces';
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { getPlatformOverview } from '../lib/superAdmin';
-import { SUBSCRIPTION_GROUPS, businessStatus, countSubscriptionGroups, filterBusinesses, lastActivity, summarizePlatform } from '../lib/platformData';
-import * as Haptics from 'expo-haptics';
+import { businessStatus, filterBusinesses, lastActivity, summarizePlatform } from '../lib/platformData';
 
 const DAYS = 30;
 const initials = name => String(name || '').trim().split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase() || '·';
@@ -58,8 +57,6 @@ export default function PlatformScreen({ active }) {
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
-  // Filtro por estado de la suscripción (null = todos).
-  const [group, setGroup] = useState(null);
   const searchInputRef = useRef(null);
 
   useEffect(() => {
@@ -80,8 +77,7 @@ export default function PlatformScreen({ active }) {
   };
 
   const summary = useMemo(() => summarizePlatform({ organizations: data?.organizations, orders: data?.orders, visits: data?.visits, subscriptions: data?.subscriptions, days: DAYS }), [data]);
-  const counts = useMemo(() => countSubscriptionGroups(summary.rows), [summary]);
-  const rows = useMemo(() => filterBusinesses(summary.rows, query).filter(row => !group || row.subscription?.group === group), [summary, query, group]);
+  const rows = useMemo(() => filterBusinesses(summary.rows, query), [summary, query]);
   const { totals } = summary;
   const busy = loading && !refreshing;
 
@@ -108,20 +104,8 @@ export default function PlatformScreen({ active }) {
         </KpiRow>
       </> : null}
 
-      {data?.subscriptions && !busy ? <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.filters} contentContainerStyle={s.filtersContent}>
-        {[{ key: null, label: 'Todos', count: totals.stores }, ...SUBSCRIPTION_GROUPS.map(item => ({ ...item, count: counts[item.key] })).filter(item => item.count)].map(item => {
-          const selected = group === item.key;
-          return <Pressable key={item.key || 'all'} accessibilityRole="button" accessibilityState={{ selected }}
-            accessibilityLabel={`${item.label}, ${plural(item.count, 'negocio', 'negocios')}`}
-            onPress={() => { Haptics.selectionAsync().catch(() => {}); setGroup(selected ? null : item.key); }}
-            style={({ pressed }) => [s.filter, selected && s.filterSelected, pressed && { opacity: 0.7 }]}>
-            <Text style={[s.filterText, selected && s.filterTextSelected]}>{item.label}</Text>
-            <Text style={[s.filterCount, selected && s.filterTextSelected]}>{item.count}</Text>
-          </Pressable>;
-        })}
-      </ScrollView> : null}
 
-      <SectionTitle>{query ? plural(rows.length, 'resultado', 'resultados') : group ? `${SUBSCRIPTION_GROUPS.find(item => item.key === group)?.label} · ${plural(rows.length, 'negocio', 'negocios')}` : `${plural(totals.stores, 'negocio', 'negocios')} · ventas ${DAYS} días`}</SectionTitle>
+      <SectionTitle>{query ? plural(rows.length, 'resultado', 'resultados') : `${plural(totals.stores, 'negocio', 'negocios')} · ventas ${DAYS} días`}</SectionTitle>
       <View style={s.group}>
         {busy ? [0, 1, 2, 3].map(index => <View key={index} style={[s.row, index < 3 && s.rowDivider]}>
           <Bone width={44} height={44} radius={12} />
@@ -130,7 +114,7 @@ export default function PlatformScreen({ active }) {
         </View>)
           : data?.ordersError ? <View style={s.pad}><Unavailable /></View>
             : rows.length ? rows.map((row, index) => <BusinessRow key={row.id} row={row} last={index === rows.length - 1} />)
-              : <View style={s.pad}><Empty text={query || group ? 'Ningún negocio coincide.' : 'Aún no hay negocios registrados.'} /></View>}
+              : <View style={s.pad}><Empty text={query ? 'Ningún negocio coincide.' : 'Aún no hay negocios registrados.'} /></View>}
       </View>
     </ScrollView>
   </View>;
@@ -139,13 +123,6 @@ export default function PlatformScreen({ active }) {
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
   content: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: TAB_BAR_CLEARANCE + FLOATING_POS_CLEARANCE + 16 },
-  filters: { marginHorizontal: -16, marginBottom: 2 },
-  filtersContent: { paddingHorizontal: 16, gap: 8 },
-  filter: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: CONTROL_FILL },
-  filterSelected: { backgroundColor: '#000' },
-  filterText: { fontSize: 15, fontWeight: '600', color: '#000' },
-  filterCount: { fontSize: 15, fontWeight: '500', color: '#8E8E93', fontVariant: ['tabular-nums'] },
-  filterTextSelected: { color: '#fff' },
   error: { color: '#C4161C', fontSize: 14, lineHeight: 19, marginBottom: 10 },
   group: { backgroundColor: '#fff', borderRadius: 20, overflow: 'hidden' },
   pad: { paddingHorizontal: 18, paddingBottom: 14 },
