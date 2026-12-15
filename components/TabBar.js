@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import usePosDraft from '../hooks/usePosDraft';
-import { HandCoins } from 'lucide-react-native';
+import PosIcon from './PosIcon';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -71,7 +71,7 @@ export default function TabBar({ tabs, active, onChange }) {
           router.navigate('/pos');
         }}
         style={({ pressed }) => [styles.posButton, pressed && { opacity: 0.7 }]}>
-        <HandCoins size={20} color="#fff" strokeWidth={2} />
+        <PosIcon size={21} color="#fff" strokeWidth={1.8} />
         <Text style={styles.posLabel} allowFontScaling={false}>POS</Text>
         {draftCount > 0 && <View style={styles.draftBadge}><Text style={styles.draftCount}>{draftCount > 99 ? '99+' : draftCount}</Text></View>}
       </Pressable>
