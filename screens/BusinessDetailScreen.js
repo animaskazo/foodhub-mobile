@@ -1,8 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
+import { ExternalLink } from 'lucide-react-native';
+import TabBar, { FLOATING_POS_CLEARANCE, TAB_BAR_CLEARANCE } from '../components/TabBar';
+import { adminTabs } from '../components/MainTabs';
+import { ACCENT_BLUE } from '../lib/colors';
 import ScreenHeader from '../components/ScreenHeader';
 import { Bone } from '../components/Skeleton';
 import { summarizeChannels } from '../components/DashboardAnalytics';
@@ -13,7 +18,7 @@ import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { roleLabel } from '../lib/roles';
 import { getBusinessDetail } from '../lib/superAdmin';
 import { summarizePaymentMethods } from '../lib/paymentSummary';
-import { platformWindows, lastActivity } from '../lib/platformData';
+import { platformWindows, lastActivity, storeUrl } from '../lib/platformData';
 import { salesByDay, topProducts } from '../lib/reportData';
 import { dateKey } from '../lib/dateRange';
 
@@ -85,9 +90,25 @@ export default function BusinessDetailScreen({ id }) {
   const recent = data?.recent?.data || [];
   const ordersError = data?.orders?.error;
 
-  return <SafeAreaView style={s.screen} edges={['top']}>
+  const url = storeUrl(org?.slug);
+  const openStore = () => {
+    if (!url) return;
+    WebBrowser.openBrowserAsync(url, {
+      presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET,
+      dismissButtonStyle: 'close', toolbarColor: '#FFFFFF', controlsColor: '#111111', createTask: false,
+    }).catch(() => setError('No se pudo abrir la tienda. Inténtalo de nuevo.'));
+  };
+
+  // Mismo armado que Productos: franja superior blanca con el encabezado, contenido sobre
+  // el fondo gris y la barra de pestañas abajo (Negocios activa).
+  return <SafeAreaView style={s.safe} edges={['top']}>
     <StatusBar style="dark" />
-    <ScreenHeader title={org?.name || 'Negocio'} onBack={() => router.back()} />
+    <ScreenHeader title={org?.name || 'Negocio'} onBack={() => router.back()} action={url ? <Pressable onPress={openStore}
+      accessibilityRole="link" accessibilityLabel={`Abrir la tienda de ${org?.name || 'este negocio'}`}
+      style={({ pressed }) => [s.headerButton, pressed && { opacity: 0.5 }]}>
+      <ExternalLink size={20} color="#737373" />
+    </Pressable> : null} />
+    <View style={s.screen}>
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
       {error ? <Text style={s.error}>{error}</Text> : null}
@@ -97,7 +118,7 @@ export default function BusinessDetailScreen({ id }) {
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
           {busy ? <><Bone width="60%" height={18} /><Bone width="45%" height={13} /></> : <>
             <Text style={s.name} numberOfLines={2}>{org?.name || 'Sin nombre'}</Text>
-            <Text style={s.meta} numberOfLines={1}>{[org?.slug && `/${org.slug}`, org?.created_at && `desde ${clean(DATE.format(new Date(org.created_at)))}`].filter(Boolean).join(' · ')}</Text>
+            <Text style={s.meta} numberOfLines={1}>{org?.created_at ? `En FoodHub desde ${clean(DATE.format(new Date(org.created_at)))}` : ''}</Text>
             <View style={s.chips}>
               <Chip tone={org?.is_active === false ? 'neutral' : 'ok'} label={org?.is_active === false ? 'Inactivo' : 'Activo'} />
               {org?.force_closed ? <Chip tone="warning" label="Cerrado" /> : null}
@@ -106,6 +127,14 @@ export default function BusinessDetailScreen({ id }) {
           </>}
         </View>
       </View>
+      {url && !busy ? <Pressable onPress={openStore} accessibilityRole="link" accessibilityLabel={`Abrir la tienda: ${url.replace('https://', '')}`}
+        style={({ pressed }) => [s.storeLink, pressed && { opacity: 0.6 }]}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={s.storeLabel}>Tienda online</Text>
+          <Text style={s.storeUrl} numberOfLines={1}>{url.replace('https://', '')}</Text>
+        </View>
+        <ExternalLink size={18} color={ACCENT_BLUE} />
+      </Pressable> : null}
 
       <Hero loading={busy} label={`Ventas · últimos ${DAYS} días`} value={ordersError ? '—' : fmtMoney(report.revenue)}
         delta={report.change == null || ordersError ? null : { tone: Math.round(report.change * 100) > 0 ? 'up' : Math.round(report.change * 100) < 0 ? 'down' : 'flat', text: `${signedPct(report.change)} vs 30 días anteriores` }}
@@ -179,12 +208,22 @@ export default function BusinessDetailScreen({ id }) {
         </View> : !busy ? <Unavailable /> : null}
       </ReportCard>
     </ScrollView>
+    </View>
+    <TabBar tabs={adminTabs()} active="platform" onChange={id => {
+      if (id === 'products') router.replace('/products');
+      else router.dismissTo({ pathname: '/', params: { section: id } });
+    }} />
   </SafeAreaView>;
 }
 
 const s = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: '#fff' },
   screen: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
-  content: { padding: 16, paddingBottom: 48 },
+  content: { padding: 16, paddingBottom: TAB_BAR_CLEARANCE + FLOATING_POS_CLEARANCE + 16 },
+  headerButton: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  storeLink: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, backgroundColor: '#fff', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 12, marginBottom: 10 },
+  storeLabel: { fontSize: 13, color: '#8E8E93' },
+  storeUrl: { fontSize: 16, lineHeight: 21, fontWeight: '600', color: ACCENT_BLUE },
   error: { color: '#C4161C', fontSize: 14, lineHeight: 19, marginBottom: 10 },
   identity: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 10 },
   name: { fontSize: 20, lineHeight: 25, fontWeight: '700', color: '#000', letterSpacing: -0.4 },

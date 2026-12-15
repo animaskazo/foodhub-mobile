@@ -55,3 +55,11 @@ test('Negocios: búsqueda sin tildes, actividad y estado', () => {
   assert.equal(businessStatus(rows.find(row => row.id === 'a'), now.getTime()), null);
   assert.equal(businessStatus({ active: true, lastOrderAt: new Date(2026, 10, 20).toISOString() }, now.getTime()).label, 'Sin actividad');
 });
+
+import { storeUrl } from '../lib/platformData.js';
+
+test('Negocios: enlace público de cada tienda', () => {
+  assert.equal(storeUrl('burger-nunoa'), 'https://burger-nunoa.foodhub.work');
+  assert.equal(storeUrl(' Cafe '), 'https://cafe.foodhub.work');
+  assert.equal(storeUrl(''), null);
+});

@@ -14,7 +14,7 @@ import { peekMyStore, fmtMoney } from '../lib/store';
 import { getManagedProducts, getManagedCategories, peekManagedProducts, peekManagedCategories, setProductAvailability } from '../lib/products';
 import { groupProducts } from '../lib/productGroups';
 import TabBar, { TAB_BAR_CLEARANCE } from '../components/TabBar';
-import { MAIN_TABS } from '../components/MainTabs';
+import { adminTabs } from '../components/MainTabs';
 import { Bone, SkeletonSlot, SkeletonLines } from '../components/Skeleton';
 
 export default function ProductsScreen() {
@@ -113,7 +113,7 @@ export default function ProductsScreen() {
       </View>}
       ListEmptyComponent={!loading && !error ? <View style={s.empty}><Package size={40} color="#8E8E93" /><Text style={s.emptyTitle}>{query.trim() ? 'Sin resultados' : 'Sin productos'}</Text><Text style={s.subtitle}>{query.trim() ? 'Prueba con otro nombre.' : 'Aquí aparecerán los productos de tu local.'}</Text></View> : null}
     />
-    <TabBar tabs={MAIN_TABS} active="products" onChange={id => { if (id !== 'products') router.dismissTo({ pathname: '/', params: { section: id } }); }} />
+    <TabBar tabs={adminTabs()} active="products" onChange={id => { if (id !== 'products') router.dismissTo({ pathname: '/', params: { section: id } }); }} />
   </SafeAreaView>;
 }
 const s = StyleSheet.create({
