@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
@@ -49,18 +49,37 @@ export default function BusinessDetailScreen({ id }) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [section, setSection] = useState('summary');
-  const scrollRef = useRef(null);
+  const { width } = useWindowDimensions();
+  const pagerRef = useRef(null);
+  const pageRefs = useRef({});
   const chipsRef = useRef(null);
   const chipFrames = useRef({});
+  // Página destino de un salto por chip: mientras se anima, el deslizamiento no cambia el chip.
+  const jumping = useRef(null);
 
-  // Cambia de subsección: vuelve arriba y deja el chip elegido a la vista.
+  // Deja el chip elegido a la vista (con un poco del anterior asomando).
+  const revealChip = key => {
+    const frame = chipFrames.current[key];
+    if (frame) chipsRef.current?.scrollTo({ x: Math.max(0, frame.x - (frame.index ? 40 : 16)), animated: true });
+  };
+  // Tocar un chip lleva a su página; tocar el activo vuelve arriba.
   const choose = key => {
-    if (key === section) { scrollRef.current?.scrollTo({ y: 0, animated: true }); return; }
+    if (key === section) { pageRefs.current[key]?.scrollTo({ y: 0, animated: true }); return; }
     Haptics.selectionAsync().catch(() => {});
     setSection(key);
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-    const frame = chipFrames.current[key];
-    if (frame) chipsRef.current?.scrollTo({ x: Math.max(0, frame.x - 16 - (frame.index ? 24 : 0)), animated: true });
+    revealChip(key);
+    jumping.current = key;
+    pagerRef.current?.scrollTo({ x: SECTIONS.findIndex(item => item.key === key) * width, animated: true });
+  };
+  // Al deslizar, el chip cambia apenas se pasa la mitad de la página.
+  const onPagerScroll = event => {
+    const index = Math.min(SECTIONS.length - 1, Math.max(0, Math.round(event.nativeEvent.contentOffset.x / width)));
+    const key = SECTIONS[index].key;
+    if (jumping.current) { if (key === jumping.current && event.nativeEvent.contentOffset.x % width < 1) jumping.current = null; return; }
+    if (key === section) return;
+    Haptics.selectionAsync().catch(() => {});
+    setSection(key);
+    revealChip(key);
   };
 
   useEffect(() => {
@@ -124,33 +143,11 @@ export default function BusinessDetailScreen({ id }) {
     }).catch(() => setError('No se pudo abrir la tienda. Inténtalo de nuevo.'));
   };
 
-  // Mismo armado que Productos: franja superior blanca con el encabezado, contenido sobre
-  // el fondo gris y la barra de pestañas abajo (Negocios activa).
-  return <SafeAreaView style={s.safe} edges={['top']}>
-    <StatusBar style="dark" />
-    <ScreenHeader title={org?.name || 'Negocio'} onBack={() => router.back()} action={url ? <Pressable onPress={openStore}
-      accessibilityRole="link" accessibilityLabel={`Abrir la tienda de ${org?.name || 'este negocio'}`}
-      style={({ pressed }) => [s.headerButton, pressed && { opacity: 0.5 }]}>
-      <ExternalLink size={20} color="#737373" />
-    </Pressable> : null} />
-    <ScrollView ref={chipsRef} horizontal showsHorizontalScrollIndicator={false} style={s.menu} contentContainerStyle={s.menuContent}
-      accessibilityRole="tablist">
-      {SECTIONS.map((item, index) => {
-        const selected = section === item.key;
-        return <Pressable key={item.key} onPress={() => choose(item.key)} accessibilityRole="tab" accessibilityState={{ selected }}
-          onLayout={event => { chipFrames.current[item.key] = { x: event.nativeEvent.layout.x, index }; }}
-          style={({ pressed }) => [s.chip, selected && s.chipSelected, pressed && !selected && { opacity: 0.7 }]}>
-          <Text style={[s.chipText, selected && s.chipTextSelected]}>{item.label}</Text>
-        </Pressable>;
-      })}
-    </ScrollView>
-    <View style={s.screen}>
-    <ScrollView ref={scrollRef} contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
+  // Contenido de cada subsección (una página del carrusel horizontal).
+  const page = key => <>
       {error ? <Text style={s.error}>{error}</Text> : null}
 
-      {section === 'summary' ? <>
+      {key === 'summary' ? <>
       <View style={s.identity} accessibilityState={{ busy }}>
         {busy ? <Bone width={56} height={56} radius={15} /> : <BusinessLogo uri={org?.logo_url} name={org?.name} size={56} />}
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
@@ -176,13 +173,13 @@ export default function BusinessDetailScreen({ id }) {
 
       </> : null}
 
-      {section === 'subscription' ? <>
+      {key === 'subscription' ? <>
       <SubscriptionCard loading={busy} result={data?.subscription} payments={data?.payments} />
       <CourtesyCard loading={busy} organizationId={id} businessName={org?.name} result={data?.subscription}
         history={data?.courtesyHistory} onChanged={refresh} />
       </> : null}
 
-      {section === 'summary' ? <>
+      {key === 'summary' ? <>
       <Hero loading={busy} label={`Ventas · últimos ${DAYS} días`} value={ordersError ? '—' : fmtMoney(report.revenue)}
         delta={report.change == null || ordersError ? null : { tone: Math.round(report.change * 100) > 0 ? 'up' : Math.round(report.change * 100) < 0 ? 'down' : 'flat', text: `${signedPct(report.change)} vs 30 días anteriores` }}
         note={ordersError ? 'Los pedidos no están disponibles por ahora.' : `Último pedido ${lastActivity(report.lastOrderAt)}.`} />
@@ -203,7 +200,7 @@ export default function BusinessDetailScreen({ id }) {
 
       </> : null}
 
-      {section === 'sales' ? <>
+      {key === 'sales' ? <>
       {!busy && !report.channels.length && !report.methods.length && !report.top.length ? <ReportCard><Empty text={ordersError ? 'Los pedidos no están disponibles por ahora.' : 'Sin ventas en los últimos 30 días.'} /></ReportCard> : null}
       {!busy && report.channels.length ? <ReportCard title="Por canal">
         {report.channels.map((item, index) => <MeterRow key={item.key} last={index === report.channels.length - 1} label={item.label}
@@ -223,7 +220,7 @@ export default function BusinessDetailScreen({ id }) {
 
       </> : null}
 
-      {section === 'orders' ? <ReportCard loading={busy} title="Últimos pedidos">
+      {key === 'orders' ? <ReportCard loading={busy} title="Últimos pedidos">
         {data?.recent?.error ? <Unavailable /> : recent.length ? recent.map((order, index) => <View key={order.id}>
           {index > 0 ? <Divider /> : null}
           <View style={s.order} accessible accessibilityLabel={`Pedido ${order.order_number}, ${order.customer_name || 'sin cliente'}, ${STATUS_LABELS[order.status] || order.status}, ${fmtMoney(order.total)}`}>
@@ -236,7 +233,7 @@ export default function BusinessDetailScreen({ id }) {
         </View>) : !busy ? <Empty text="Este negocio aún no tiene pedidos." /> : null}
       </ReportCard> : null}
 
-      {section === 'team' ? <ReportCard loading={busy} title="Equipo" subtitle={staff.length ? plural(staff.length, 'persona', 'personas') : null}>
+      {key === 'team' ? <ReportCard loading={busy} title="Equipo" subtitle={staff.length ? plural(staff.length, 'persona', 'personas') : null}>
         {data?.staff?.error ? <Unavailable /> : staff.length ? staff.map((member, index) => <View key={member.id}>
           {index > 0 ? <Divider /> : null}
           <View style={s.member} accessible accessibilityLabel={`${member.full_name || 'Sin nombre'}, ${roleLabel(member.role)}${member.is_active === false ? ', inactivo' : ''}`}>
@@ -247,7 +244,7 @@ export default function BusinessDetailScreen({ id }) {
         </View>) : !busy ? <Empty text="Sin personas registradas." /> : null}
       </ReportCard> : null}
 
-      {section === 'settings' ? <ReportCard loading={busy} title="Configuración">
+      {key === 'settings' ? <ReportCard loading={busy} title="Configuración">
         {org ? <View style={{ marginTop: 8 }}>
           <KV label="Productos" value={products ? `${products.available} de ${products.total} disponibles` : '—'} />
           <KV label="WhatsApp" value={yesNo(org.whatsapp_inbox_enabled)} />
@@ -260,6 +257,38 @@ export default function BusinessDetailScreen({ id }) {
           {org.force_closed && org.closed_message ? <Text style={s.address}>Mensaje de cierre: {org.closed_message}</Text> : null}
         </View> : !busy ? <Unavailable /> : null}
       </ReportCard> : null}
+  </>;
+
+  // Mismo armado que Productos: franja superior blanca con el encabezado, contenido sobre
+  // el fondo gris y la barra de pestañas abajo (Negocios activa).
+  return <SafeAreaView style={s.safe} edges={['top']}>
+    <StatusBar style="dark" />
+    <ScreenHeader title={org?.name || 'Negocio'} onBack={() => router.back()} action={url ? <Pressable onPress={openStore}
+      accessibilityRole="link" accessibilityLabel={`Abrir la tienda de ${org?.name || 'este negocio'}`}
+      style={({ pressed }) => [s.headerButton, pressed && { opacity: 0.5 }]}>
+      <ExternalLink size={20} color="#737373" />
+    </Pressable> : null} />
+    <ScrollView ref={chipsRef} horizontal showsHorizontalScrollIndicator={false} style={s.menu} contentContainerStyle={s.menuContent}
+      accessibilityRole="tablist">
+      {SECTIONS.map((item, index) => {
+        const selected = section === item.key;
+        return <Pressable key={item.key} onPress={() => choose(item.key)} accessibilityRole="tab" accessibilityState={{ selected }}
+          onLayout={event => { chipFrames.current[item.key] = { x: event.nativeEvent.layout.x, index }; }}
+          style={({ pressed }) => [s.chip, selected && s.chipSelected, pressed && !selected && { opacity: 0.7 }]}>
+          <Text style={[s.chipText, selected && s.chipTextSelected]}>{item.label}</Text>
+        </Pressable>;
+      })}
+    </ScrollView>
+    <View style={s.screen}>
+    <ScrollView ref={pagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} directionalLockEnabled
+      scrollEventThrottle={16} onScroll={onPagerScroll}
+      onScrollBeginDrag={() => { jumping.current = null; }} onMomentumScrollEnd={() => { jumping.current = null; }} keyboardShouldPersistTaps="handled">
+      {SECTIONS.map(item => <ScrollView key={item.key} ref={node => { pageRefs.current[item.key] = node; }} style={{ width }}
+        contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
+        {page(item.key)}
+      </ScrollView>)}
     </ScrollView>
     </View>
     <TabBar tabs={adminTabs()} active="platform" onChange={id => {
