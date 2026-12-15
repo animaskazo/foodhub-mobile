@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import usePosDraft from '../hooks/usePosDraft';
-import { ShoppingCart } from 'lucide-react-native';
+import { HandCoins } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -21,7 +21,8 @@ const FOOTER_HEIGHT = 54; // botón del POS
 const ACTIVE = '#000';
 const INACTIVE = '#8E8E93';
 const BAR_HEIGHT = 66; // barra de pestañas: cápsula con aire para íconos y nombres
-const POS_GAP = 12; // separación entre la barra y el botón del POS que flota sobre ella
+const POS_GAP = 12;
+const POS_INSET = 12; // el POS se corre un poco hacia adentro desde el borde derecho // separación entre la barra y el botón del POS que flota sobre ella
 // Alto extra que ocupa el POS cuando flota sobre la barra (pantallas con pestañas).
 export const FLOATING_POS_CLEARANCE = FOOTER_HEIGHT + POS_GAP;
 
@@ -70,7 +71,8 @@ export default function TabBar({ tabs, active, onChange }) {
           router.navigate('/pos');
         }}
         style={({ pressed }) => [styles.posButton, pressed && { opacity: 0.7 }]}>
-        <ShoppingCart size={21} color="#fff" strokeWidth={2} />
+        <HandCoins size={20} color="#fff" strokeWidth={2} />
+        <Text style={styles.posLabel} allowFontScaling={false}>POS</Text>
         {draftCount > 0 && <View style={styles.draftBadge}><Text style={styles.draftCount}>{draftCount > 99 ? '99+' : draftCount}</Text></View>}
       </Pressable>
       </View>
@@ -90,10 +92,11 @@ const styles = StyleSheet.create({
   draftCount: { color: ACCENT_BLUE, fontSize: 11, fontWeight: '700' },
   draftCaption: { position: 'absolute', right: 0, bottom: 64, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E5E5EA' },
   draftCaptionText: { fontSize: 12, fontWeight: '600', color: '#111' },
-  posWrap: { position: 'absolute', top: 0, right: 0, width: FOOTER_HEIGHT, height: FOOTER_HEIGHT },
+  posLabel: { fontSize: 9, lineHeight: 11, fontWeight: '700', color: '#fff', letterSpacing: 0.6, marginTop: 1 },
+  posWrap: { position: 'absolute', top: 0, right: POS_INSET, width: FOOTER_HEIGHT, height: FOOTER_HEIGHT },
   posAbove: { top: -(FOOTER_HEIGHT + POS_GAP) },
   posAlone: { top: BAR_HEIGHT - FOOTER_HEIGHT },
-  draftCaptionAbove: { bottom: undefined, top: -(FOOTER_HEIGHT + POS_GAP) + 12, right: FOOTER_HEIGHT + 10 },
+  draftCaptionAbove: { bottom: undefined, top: -(FOOTER_HEIGHT + POS_GAP) + 12, right: POS_INSET + FOOTER_HEIGHT + 10 },
   posButton: { borderRadius: BUTTON_RADIUS,
     width: FOOTER_HEIGHT, height: FOOTER_HEIGHT,  backgroundColor: ACCENT_BLUE, borderWidth: 1, borderColor: ACCENT_BLUE,
     alignItems: 'center', justifyContent: 'center',
