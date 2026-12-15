@@ -18,8 +18,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Espacio libre que las pantallas deben dejar abajo para que el
 // contenido nunca quede oculto tras la barra flotante (y el botón del POS encima).
-export const TAB_BAR_CLEARANCE = 96;
-const FOOTER_HEIGHT = 54;
+export const TAB_BAR_CLEARANCE = 108;
+const FOOTER_HEIGHT = 54; // botón del POS
+const BAR_HEIGHT = 66; // barra de pestañas: cápsula con aire para íconos y nombres
 const POS_GAP = 12; // separación entre la barra y el botón del POS que flota sobre ella
 // Alto extra que ocupa el POS cuando flota sobre la barra (pantallas con pestañas).
 export const FLOATING_POS_CLEARANCE = FOOTER_HEIGHT + POS_GAP;
@@ -56,9 +57,9 @@ function TabButton({ tab: { id, label, Icon }, selected, reduceMotion, onChange 
     style={({ pressed }) => [styles.cell, pressed && styles.cellPressed]}>
     <Animated.View pointerEvents="none" style={[styles.pill, { opacity: focus }]} />
     <View pointerEvents="none" style={styles.icon}>
-      <Icon size={21} color={selected ? '#fff' : '#000'} strokeWidth={selected ? 2.4 : 2} />
+      <Icon size={22} color={selected ? '#fff' : '#3A3A3C'} strokeWidth={selected ? 2.2 : 1.8} />
     </View>
-    <Text numberOfLines={1} style={[styles.tabLabel, { color: selected ? '#fff' : '#000' }]}>{label}</Text>
+    <Text numberOfLines={1} style={[styles.tabLabel, { color: selected ? '#fff' : '#3A3A3C' }, selected && styles.tabLabelSelected]}>{label}</Text>
   </Pressable>;
 }
 
@@ -90,7 +91,7 @@ export default function TabBar({ tabs, active, onChange }) {
         </View>
       </View>}
       {/* El POS flota sobre la barra, en la esquina derecha; sin barra (vendedor) queda en su lugar. */}
-      <View style={[styles.posWrap, tabs.length > 1 && styles.posAbove]}>
+      <View style={[styles.posWrap, tabs.length > 1 ? styles.posAbove : styles.posAlone]}>
       <Pressable accessibilityRole="button" accessibilityLabel={draftCount ? `Continuar venta, ${draftCount} productos` : 'Abrir punto de venta'}
         onPress={() => {
           Haptics.selectionAsync().catch(() => {});
@@ -109,9 +110,9 @@ export default function TabBar({ tabs, active, onChange }) {
 const styles = StyleSheet.create({
   wrap: {
     position: 'absolute',
-    left: 16,
-    right: 16,
-    height: FOOTER_HEIGHT,
+    left: 12,
+    right: 12,
+    height: BAR_HEIGHT,
   },
   draftBadge: { position: 'absolute', top: -3, right: -3, backgroundColor: '#fff', borderWidth: 2, borderColor: ACCENT_BLUE, borderRadius: 12, minWidth: 24, height: 24, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
   draftCount: { color: ACCENT_BLUE, fontSize: 11, fontWeight: '700' },
@@ -119,6 +120,7 @@ const styles = StyleSheet.create({
   draftCaptionText: { fontSize: 12, fontWeight: '600', color: '#111' },
   posWrap: { position: 'absolute', top: 0, right: 0, width: FOOTER_HEIGHT, height: FOOTER_HEIGHT },
   posAbove: { top: -(FOOTER_HEIGHT + POS_GAP) },
+  posAlone: { top: BAR_HEIGHT - FOOTER_HEIGHT },
   draftCaptionAbove: { bottom: undefined, top: -(FOOTER_HEIGHT + POS_GAP) + 12, right: FOOTER_HEIGHT + 10 },
   posButton: { borderRadius: BUTTON_RADIUS,
     width: FOOTER_HEIGHT, height: FOOTER_HEIGHT,  backgroundColor: ACCENT_BLUE, borderWidth: 1, borderColor: ACCENT_BLUE,
@@ -126,17 +128,21 @@ const styles = StyleSheet.create({
     // Sombra suave: al flotar sobre el contenido necesita separarse del fondo.
     shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 6 },
   },
-  bar: { position: 'absolute', top: 0, left: 0, right: 0, height: FOOTER_HEIGHT, backgroundColor: '#fff', borderRadius: 18, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: '#D8D8D8' },
+  bar: { position: 'absolute', top: 0, left: 0, right: 0, height: BAR_HEIGHT, backgroundColor: '#fff', borderRadius: BAR_HEIGHT / 2,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: '#DCDCDC',
+    // Sombra suave en lugar de un borde marcado: la barra flota sin pesar.
+    shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
   row: {
     flex: 1,
     flexDirection: 'row',
-    padding: 4,
+    padding: 6,
+    gap: 2,
   },
   // Capa sólida para el color: el acento va en sólido, no en translúcido (§12).
   pill: { borderRadius: BUTTON_RADIUS,
     position: 'absolute',
-    left: 4,
-    right: 4,
+    left: 0,
+    right: 0,
     top: 0,
     bottom: 0,
     backgroundColor: BUTTON_PRIMARY,
@@ -147,11 +153,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 44,
-    paddingVertical: 3,
+    paddingVertical: 6,
+    paddingHorizontal: 2,
 
   },
-  tabLabel: { fontSize: 10, lineHeight: 12, fontWeight: '500', marginTop: 2 },
-  icon: { width: 21, height: 21, alignItems: 'center', justifyContent: 'center' },
+  tabLabel: { fontSize: 11, lineHeight: 13, fontWeight: '500', marginTop: 4, letterSpacing: 0.1 },
+  tabLabelSelected: { fontWeight: '600' },
+  icon: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
   // Feedback instantáneo al presionar, commit al soltar (§1, §10).
   cellPressed: {
     transform: [{ scale: 0.94 }],
