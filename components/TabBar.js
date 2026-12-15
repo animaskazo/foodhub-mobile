@@ -1,14 +1,11 @@
 import { ACCENT_BLUE } from '../lib/colors';
-import { BUTTON_RADIUS, BUTTON_PRIMARY } from '../lib/buttonTheme';
-import React, { useEffect, useState } from 'react';
+import { BUTTON_RADIUS } from '../lib/buttonTheme';
+import React from 'react';
 import {
   View,
   Text,
   StyleSheet,
   Pressable,
-  Animated,
-  AccessibilityInfo,
-  Platform,
 } from 'react-native';
 import { router } from 'expo-router';
 import usePosDraft from '../hooks/usePosDraft';
@@ -20,29 +17,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // contenido nunca quede oculto tras la barra flotante (y el botón del POS encima).
 export const TAB_BAR_CLEARANCE = 108;
 const FOOTER_HEIGHT = 54; // botón del POS
+// Activa en negro, el resto en gris (como las barras de iOS).
+const ACTIVE = '#000';
+const INACTIVE = '#8E8E93';
 const BAR_HEIGHT = 66; // barra de pestañas: cápsula con aire para íconos y nombres
 const POS_GAP = 12; // separación entre la barra y el botón del POS que flota sobre ella
 // Alto extra que ocupa el POS cuando flota sobre la barra (pantallas con pestañas).
 export const FLOATING_POS_CLEARANCE = FOOTER_HEIGHT + POS_GAP;
 
-function TabButton({ tab: { id, label, Icon }, selected, reduceMotion, onChange }) {
-  const [focus] = useState(() => new Animated.Value(selected ? 1 : 0));
-  useEffect(() => {
-    if (reduceMotion) {
-      focus.stopAnimation();
-      focus.setValue(selected ? 1 : 0);
-      return;
-    }
-    const transition = Animated.timing(focus, {
-      toValue: selected ? 1 : 0,
-      duration: 150,
-      useNativeDriver: Platform.OS !== 'web',
-      isInteraction: false,
-    });
-    transition.start();
-    return () => transition.stop();
-  }, [selected, reduceMotion, focus]);
-
+function TabButton({ tab: { id, label, Icon }, selected, onChange }) {
   return <Pressable
     onPress={() => {
       if (selected) return;
@@ -55,11 +38,10 @@ function TabButton({ tab: { id, label, Icon }, selected, reduceMotion, onChange 
     accessibilityState={{ selected }}
     accessibilityLabel={label}
     style={({ pressed }) => [styles.cell, pressed && styles.cellPressed]}>
-    <Animated.View pointerEvents="none" style={[styles.pill, { opacity: focus }]} />
     <View pointerEvents="none" style={styles.icon}>
-      <Icon size={22} color={selected ? '#fff' : '#3A3A3C'} strokeWidth={selected ? 2.2 : 1.8} />
+      <Icon size={22} color={selected ? ACTIVE : INACTIVE} strokeWidth={selected ? 2.3 : 1.8} />
     </View>
-    <Text numberOfLines={1} style={[styles.tabLabel, { color: selected ? '#fff' : '#3A3A3C' }, selected && styles.tabLabelSelected]}>{label}</Text>
+    <Text numberOfLines={1} style={[styles.tabLabel, { color: selected ? ACTIVE : INACTIVE }, selected && styles.tabLabelSelected]}>{label}</Text>
   </Pressable>;
 }
 
@@ -67,16 +49,6 @@ export default function TabBar({ tabs, active, onChange }) {
   const insets = useSafeAreaInsets();
   const draft = usePosDraft();
   const draftCount = Object.values(draft.cart).reduce((sum, line) => sum + line.qty, 0);
-  const [reduceMotion, setReduceMotion] = useState(null);
-
-  useEffect(() => {
-    let mounted = true;
-    AccessibilityInfo.isReduceMotionEnabled().then(value => {
-      if (mounted) setReduceMotion(value);
-    });
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
-    return () => { mounted = false; subscription.remove(); };
-  }, []);
 
   return (
     <View
@@ -87,7 +59,7 @@ export default function TabBar({ tabs, active, onChange }) {
       {tabs.length > 1 && <View style={styles.bar}>
           <View style={styles.row}>
           {tabs.map(tab => <TabButton key={tab.id} tab={tab} selected={tab.id === active}
-            reduceMotion={reduceMotion !== false} onChange={onChange} />)}
+            onChange={onChange} />)}
         </View>
       </View>}
       {/* El POS flota sobre la barra, en la esquina derecha; sin barra (vendedor) queda en su lugar. */}
@@ -137,16 +109,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     padding: 6,
     gap: 2,
-  },
-  // Capa sólida para el color: el acento va en sólido, no en translúcido (§12).
-  pill: { borderRadius: BUTTON_RADIUS,
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
-    backgroundColor: BUTTON_PRIMARY,
-
   },
   cell: { borderRadius: BUTTON_RADIUS,
     flex: 1,
