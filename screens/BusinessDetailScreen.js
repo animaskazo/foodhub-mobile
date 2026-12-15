@@ -13,6 +13,7 @@ import { Bone } from '../components/Skeleton';
 import { summarizeChannels } from '../components/DashboardAnalytics';
 import { Chip, Divider, Empty, Hero, KV, Kpi, KpiRow, MeterRow, ReportCard, Unavailable, VBars, plural, signedPct } from '../components/reports/ReportUI';
 import { BusinessLogo } from './PlatformScreen';
+import { CourtesyCard, SubscriptionCard } from '../components/platform/SubscriptionCards';
 import { fmtMoney, STATUS_LABELS } from '../lib/store';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { roleLabel } from '../lib/roles';
@@ -109,7 +110,8 @@ export default function BusinessDetailScreen({ id }) {
       <ExternalLink size={20} color="#737373" />
     </Pressable> : null} />
     <View style={s.screen}>
-    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}
+    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
       {error ? <Text style={s.error}>{error}</Text> : null}
 
@@ -135,6 +137,10 @@ export default function BusinessDetailScreen({ id }) {
         </View>
         <ExternalLink size={18} color={ACCENT_BLUE} />
       </Pressable> : null}
+
+      <SubscriptionCard loading={busy} result={data?.subscription} payments={data?.payments} />
+      <CourtesyCard loading={busy} organizationId={id} businessName={org?.name} result={data?.subscription}
+        history={data?.courtesyHistory} onChanged={refresh} />
 
       <Hero loading={busy} label={`Ventas · últimos ${DAYS} días`} value={ordersError ? '—' : fmtMoney(report.revenue)}
         delta={report.change == null || ordersError ? null : { tone: Math.round(report.change * 100) > 0 ? 'up' : Math.round(report.change * 100) < 0 ? 'down' : 'flat', text: `${signedPct(report.change)} vs 30 días anteriores` }}

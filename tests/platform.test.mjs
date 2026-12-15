@@ -63,3 +63,52 @@ test('Negocios: enlace público de cada tienda', () => {
   assert.equal(storeUrl(' Cafe '), 'https://cafe.foodhub.work');
   assert.equal(storeUrl(''), null);
 });
+
+import { countSubscriptionGroups, courtesyEndsAt, courtesyState, subscriptionState } from '../lib/platformData.js';
+
+const NOW = new Date(2026, 11, 14, 12).getTime();
+const inDays = n => new Date(NOW + n * 86400000).toISOString();
+
+test('Suscripción: estados como la web', () => {
+  assert.equal(subscriptionState(null, NOW).label, 'Prueba');
+  assert.equal(subscriptionState({ status: 'active', next_payment_at: inDays(10) }, NOW).group, 'paying');
+  assert.equal(subscriptionState({ status: 'active', cancel_at_period_end: true, cancellation_effective_at: inDays(3) }, NOW).tone, 'warning');
+  assert.equal(subscriptionState({ status: 'trialing', trial_ends_at: inDays(4) }, NOW).detail, 'Quedan 4 días');
+  assert.equal(subscriptionState({ status: 'trialing', trial_ends_at: inDays(-1) }, NOW).label, 'Prueba vencida');
+  assert.equal(subscriptionState({ status: 'pending_payment', trial_ends_at: inDays(2) }, NOW).group, 'trial');
+  assert.equal(subscriptionState({ status: 'pending_payment', trial_ends_at: inDays(-2) }, NOW).label, 'Pago pendiente');
+  assert.equal(subscriptionState({ status: 'pending_payment', resumed_first_charge_at: inDays(1), trial_ends_at: inDays(5) }, NOW).label, 'Activa');
+  assert.equal(subscriptionState({ status: 'past_due' }, NOW).label, 'Morosa');
+  assert.equal(subscriptionState({ status: 'legacy_active' }, NOW).group, 'legacy');
+  assert.equal(subscriptionState({ status: 'cancelled' }, NOW).group, 'cancelled');
+  // La cortesía vigente manda, aunque la prueba haya vencido.
+  const courtesy = subscriptionState({ status: 'expired', free_access: true, free_access_ends_at: inDays(20) }, NOW);
+  assert.equal(courtesy.label, 'Cortesía');
+  assert.match(courtesy.detail, /20 días$/);
+  // Vencida la cortesía, vuelve el estado de fondo.
+  assert.equal(subscriptionState({ status: 'expired', free_access: true, free_access_ends_at: inDays(-1) }, NOW).label, 'Vencida');
+});
+
+test('Cortesía: vigencia, bloqueo por cobro en curso y nueva fecha', () => {
+  const active = { status: 'trialing', free_access: true, free_access_starts_at: inDays(-5), free_access_ends_at: inDays(10) };
+  assert.equal(courtesyState(active, NOW).active, true);
+  assert.equal(courtesyState(active, NOW).daysLeft, 10);
+  assert.equal(courtesyState({ ...active, free_access_ends_at: inDays(-1) }, NOW).expired, true);
+  assert.equal(courtesyState({ status: 'active' }, NOW).canGrant, false);
+  assert.equal(courtesyState({ status: 'expired' }, NOW).canGrant, true);
+  assert.equal(courtesyState(null, NOW).canGrant, false);
+  // Extender suma desde el término vigente; otorgar, desde hoy.
+  assert.equal(courtesyEndsAt(active, 30, NOW), inDays(40));
+  assert.equal(courtesyEndsAt({ status: 'expired' }, 7, NOW), inDays(7));
+});
+
+test('Negocios: estado de suscripción por fila y conteo por grupo', () => {
+  const { rows } = summarizePlatform({
+    organizations: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }],
+    orders: [], subscriptions: [{ organization_id: 'a', status: 'active' }, { organization_id: 'b', status: 'past_due' }],
+    now: new Date(NOW),
+  });
+  assert.equal(rows.find(row => row.id === 'c').subscription.group, 'trial');
+  assert.deepEqual(countSubscriptionGroups(rows), { paying: 1, trial: 1, courtesy: 0, attention: 1, legacy: 0, cancelled: 0 });
+  assert.equal(summarizePlatform({ organizations: [{ id: 'a' }], orders: [], now: new Date(NOW) }).rows[0].subscription, null);
+});
