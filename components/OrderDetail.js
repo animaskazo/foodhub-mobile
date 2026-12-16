@@ -20,7 +20,7 @@ import {
   fmtMoney,
   peekMyStore,
 } from '../lib/store';
-import { findCachedProductImage } from '../lib/pos';
+import { orderItemImage } from '../lib/newOrderAlerts';
 
 function InfoRow({ Icon, children, last, action }) {
   return (
@@ -45,7 +45,7 @@ export default function OrderDetail({ order, onEditStatus, onOrderUpdated, onEdi
     () =>
       items.map((it) => ({
         ...it,
-        image: findCachedProductImage(it.product_name),
+        image: orderItemImage(it),
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [order?.id]

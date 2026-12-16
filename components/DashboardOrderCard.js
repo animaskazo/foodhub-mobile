@@ -8,7 +8,8 @@ import OrderStatusChips from './OrderStatusChips';
 import OrderActions from './OrderActions';
 import { HighlightBadge } from './OrderHighlight';
 
-export default function DashboardOrderCard({ order, onPress, onEditStatus, onOrderUpdated, prepMinutes = 0 }) {
+// business (opcional): { name, logo } para listas de varios negocios (Negocios, super-admin).
+export default function DashboardOrderCard({ order, onPress, onEditStatus, onOrderUpdated, prepMinutes = 0, business }) {
   const experience = useOrderExperience();
   const wait = orderWait(order, prepMinutes, experience?.now);
   const code = String(order.order_number || order.id.slice(0, 6));
@@ -18,8 +19,12 @@ export default function DashboardOrderCard({ order, onPress, onEditStatus, onOrd
   const status = STATUS_LABELS[order.status] || order.status;
   return <View style={s.card}>
     <Pressable onPress={onPress} accessibilityRole="button"
-      accessibilityLabel={`Pedido ${code}, ${customer}, ${date}, ${status}, ${payment.label}, ${fmtMoney(order.total)}`}
+      accessibilityLabel={`${business ? `${business.name}. ` : ''}Pedido ${code}, ${customer}, ${date}, ${status}, ${payment.label}, ${fmtMoney(order.total)}`}
       style={({ pressed }) => [s.body, pressed && { opacity: 0.6 }]}>
+      {business ? <View style={s.business}>
+        {business.logo ? <Image source={{ uri: business.logo }} style={s.businessLogo} /> : null}
+        <Text style={s.businessName} numberOfLines={1}>{business.name}</Text>
+      </View> : null}
       <View style={s.heading}>
         <View style={s.codeRow}>
           <Text style={s.code} numberOfLines={1}>{code.includes('#') ? code : `#${code}`}</Text>
@@ -38,6 +43,9 @@ export default function DashboardOrderCard({ order, onPress, onEditStatus, onOrd
 const s = StyleSheet.create({
   card: { borderRadius: 16, backgroundColor: '#fff', marginBottom: 16, padding: 16 },
   body: {},
+  business: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  businessLogo: { width: 22, height: 22, borderRadius: 6, backgroundColor: '#F2F2F0' },
+  businessName: { flex: 1, fontSize: 14, lineHeight: 18, fontWeight: '600', color: '#6E6E73' },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   codeRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
   code: { flexShrink: 1, fontSize: 24, lineHeight: 29, fontWeight: '800', color: '#000', letterSpacing: -0.4 },

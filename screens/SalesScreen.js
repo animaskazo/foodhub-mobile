@@ -23,7 +23,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { Funnel, ArrowUp, ArrowDown, Inbox, CookingPot, HandPlatter, SearchX, ChevronRight } from 'lucide-react-native';
 import { ACCENT_BLUE } from '../lib/colors';
-import CartSheet from './CartSheet';
+import OrderDetailSheet from '../components/OrderDetailSheet';
 import DashboardOrderCard from '../components/DashboardOrderCard';
 import OrderStatusSheet from '../components/OrderStatusSheet';
 import { SalesSkeleton } from '../components/Skeleton';
@@ -35,9 +35,7 @@ import {
   peekMyStore,
   peekRecentOrders,
   fmtMoney,
-  ORDER_TYPE_LABELS,
 } from '../lib/store';
-import { findCachedProductImage } from '../lib/pos';
 import { useOrdersRealtime } from '../lib/useOrdersRealtime';
 import { subscribeOpenOrder } from '../lib/newOrderAlerts';
 import OrderHighlight, { HIGHLIGHT_MS } from '../components/OrderHighlight';
@@ -52,24 +50,6 @@ import { summarizeToday } from '../lib/todaySummary';
 import { isAdminRole } from '../lib/roles';
 
 const EMPTY_ICONS = { received: Inbox, preparing: CookingPot, ready: HandPlatter, noResults: SearchX };
-
-function detailDate(iso) {
-  const d = new Date(iso);
-  const time = d.toLocaleTimeString('es-CL', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-  const now = new Date();
-  const sameDay = (a, b) =>
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate();
-  if (sameDay(d, now)) return `Hoy ${time}`;
-  const y = new Date(now);
-  y.setDate(now.getDate() - 1);
-  if (sameDay(d, y)) return `Ayer ${time}`;
-  return `${d.toLocaleDateString('es-CL', { day: 'numeric', month: 'short' })} ${time}`;
-}
 
 // Pedidos agrupados por mes, con el monto vendido en cada grupo.
 export default function SalesScreen({ active, onProfile }) {
@@ -423,40 +403,7 @@ export default function SalesScreen({ active, onProfile }) {
       {statusOrder && <OrderStatusSheet key={`${statusOrder.id}:${statusOrder.status}`} order={statusOrder}
         onClose={() => setStatusOrder(null)} onSaved={handleOrderUpdated} />}
 
-      <CartSheet
-        visible={!!selected}
-        onClose={() => setSelected(null)}
-        readOnly
-        order={selected}
-        onOrderUpdated={handleOrderUpdated}
-        lines={(selected?.order_items || []).map((it, i) => ({
-          id: String(i),
-          name: it.product_name,
-          price: Number(it.unit_price) || 0,
-          qty: it.quantity,
-          image: findCachedProductImage(it.product_name),
-          variantLabel: (it.order_item_variants || []).map((v) => v.variant_option_name).filter(Boolean).join(' · ') || null,
-          extrasLabel: (it.order_item_ingredients || []).length > 0
-            ? `+ ${(it.order_item_ingredients || []).map((e) => e.ingredient_name).filter(Boolean).join(', + ')}`
-            : null,
-        }))}
-        title={`${selected?.order_number || selected?.id.slice(0, 6) || 'Pedido'}`}
-        subtitle={
-          selected
-            ? [
-                detailDate(selected.created_at),
-                ORDER_TYPE_LABELS[selected.delivery_type] ||
-                  ORDER_TYPE_LABELS[selected.order_type],
-                selected.customer_name,
-              ]
-                .filter(Boolean)
-                .join(' · ')
-            : ''
-        }
-        totalOverride={selected ? Number(selected.total) || 0 : 0}
-        subtotalOverride={selected ? Number(selected.subtotal) || 0 : 0}
-        discountOverride={selected ? Number(selected.discount_amount) || 0 : 0}
-      />
+      <OrderDetailSheet order={selected} onClose={() => setSelected(null)} onOrderUpdated={handleOrderUpdated} />
     </View>
   );
 }

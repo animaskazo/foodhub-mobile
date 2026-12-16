@@ -11,11 +11,13 @@ import { adminTabs } from '../components/MainTabs';
 import { ACCENT_BLUE } from '../lib/colors';
 import ScreenHeader from '../components/ScreenHeader';
 import { Bone } from '../components/Skeleton';
+import DashboardOrderCard from '../components/DashboardOrderCard';
+import { OrderCardBone, usePlatformOrderSheet } from '../components/platform/PlatformOrderSheet';
 import { summarizeChannels } from '../components/DashboardAnalytics';
-import { Chip, Divider, Empty, Hero, KV, Kpi, KpiRow, ReportCard, Unavailable, VBars, plural, signedPct } from '../components/reports/ReportUI';
+import { Chip, Divider, Empty, Hero, KV, Kpi, KpiRow, ReportCard, SectionTitle, Unavailable, VBars, plural, signedPct } from '../components/reports/ReportUI';
 import { BusinessLogo } from './PlatformScreen';
 import { CourtesyCard, SubscriptionCard } from '../components/platform/SubscriptionCards';
-import { fmtMoney, STATUS_LABELS } from '../lib/store';
+import { fmtMoney } from '../lib/store';
 import { CONTROL_FILL, SCREEN_BACKGROUND } from '../lib/surfaces';
 import { roleLabel } from '../lib/roles';
 import { getBusinessDetail } from '../lib/superAdmin';
@@ -28,7 +30,6 @@ const DAYS = 30;
 const PAYMENT_LABELS = { cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transferencia', other: 'Otros' };
 const DATE = new Intl.DateTimeFormat('es-CL', { day: 'numeric', month: 'short', year: 'numeric' });
 const DAY_MONTH = new Intl.DateTimeFormat('es-CL', { day: 'numeric', month: 'short' });
-const TIME = new Intl.DateTimeFormat('es-CL', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const clean = text => text.replace(/\./g, '');
 const yesNo = value => (value ? 'Activo' : 'No');
 // Subsecciones del detalle, en el orden del menú de chips.
@@ -62,6 +63,7 @@ export default function BusinessDetailScreen({ id }) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [section, setSection] = useState('summary');
+  const orderSheet = usePlatformOrderSheet();
   const { width } = useWindowDimensions();
   const pagerRef = useRef(null);
   const pageRefs = useRef({});
@@ -232,18 +234,13 @@ export default function BusinessDetailScreen({ id }) {
 
       </> : null}
 
-      {key === 'orders' ? <ReportCard loading={busy} title="Últimos pedidos">
-        {data?.recent?.error ? <Unavailable /> : recent.length ? recent.map((order, index) => <View key={order.id}>
-          {index > 0 ? <Divider /> : null}
-          <View style={s.order} accessible accessibilityLabel={`Pedido ${order.order_number}, ${order.customer_name || 'sin cliente'}, ${STATUS_LABELS[order.status] || order.status}, ${fmtMoney(order.total)}`}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={s.orderTitle} numberOfLines={1}>#{order.order_number}{order.customer_name ? ` · ${order.customer_name}` : ''}</Text>
-              <Text style={s.orderSub} numberOfLines={1}>{clean(DAY_MONTH.format(new Date(order.created_at)))} · {TIME.format(new Date(order.created_at))} · {STATUS_LABELS[order.status] || order.status}</Text>
-            </View>
-            <Text style={s.orderTotal}>{fmtMoney(order.total)}</Text>
-          </View>
-        </View>) : !busy ? <Empty text="Este negocio aún no tiene pedidos." /> : null}
-      </ReportCard> : null}
+      {key === 'orders' ? <>
+        <SectionTitle>Últimos pedidos</SectionTitle>
+        {busy ? [0, 1, 2].map(index => <OrderCardBone key={index} />)
+          : data?.recent?.error ? <ReportCard><Unavailable /></ReportCard>
+            : recent.length ? recent.map(order => <DashboardOrderCard key={order.id} order={order} onPress={() => orderSheet.open(order, org?.name)} />)
+              : <ReportCard><Empty text="Este negocio aún no tiene pedidos." /></ReportCard>}
+      </> : null}
 
       {key === 'team' ? <ReportCard loading={busy} title="Equipo" subtitle={staff.length ? plural(staff.length, 'persona', 'personas') : null}>
         {data?.staff?.error ? <Unavailable /> : staff.length ? staff.map((member, index) => <View key={member.id}>
@@ -303,6 +300,7 @@ export default function BusinessDetailScreen({ id }) {
       </ScrollView>)}
     </ScrollView>
     </View>
+    {orderSheet.sheet}
     <TabBar tabs={adminTabs()} active="platform" onChange={id => {
       if (id === 'products') router.replace('/products');
       else router.dismissTo({ pathname: '/', params: { section: id } });
@@ -338,10 +336,6 @@ const s = StyleSheet.create({
   name: { fontSize: 20, lineHeight: 25, fontWeight: '700', color: '#000', letterSpacing: -0.4 },
   meta: { fontSize: 14, color: '#8E8E93' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
-  order: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
-  orderTitle: { fontSize: 16, lineHeight: 21, fontWeight: '500', color: '#000' },
-  orderSub: { fontSize: 14, lineHeight: 19, color: '#8E8E93', fontVariant: ['tabular-nums'] },
-  orderTotal: { fontSize: 16, fontWeight: '700', color: '#000', fontVariant: ['tabular-nums'] },
   member: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
   memberName: { flex: 1, fontSize: 16, color: '#000' },
   memberRole: { fontSize: 14, color: '#8E8E93' },
