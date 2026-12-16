@@ -43,12 +43,12 @@ export default function OrderDetail({ order, onEditStatus, onOrderUpdated, onEdi
   // se pinta el fallback con la cantidad.
   const itemsWithImage = useMemo(
     () =>
-      items.map((it) => ({
+      (order?.order_items || []).map((it) => ({
         ...it,
         image: orderItemImage(it),
       })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [order?.id]
+    // Se recalcula cuando llegan los productos (el pedido puede abrirse antes con lo de la tarjeta).
+    [order?.order_items]
   );
   if (!order) return null;
   const count = items.reduce((acc, it) => acc + Number(it.quantity || 0), 0);

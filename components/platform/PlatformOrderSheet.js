@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { Bone } from '../Skeleton';
 import OrderDetailSheet from '../OrderDetailSheet';
 import { getPlatformOrder } from '../../lib/superAdmin';
@@ -12,8 +12,9 @@ export function usePlatformOrderSheet() {
   const open = (row, businessName = '') => {
     setOrder(row);
     setBusiness(businessName);
-    getPlatformOrder(row.id)
-      .then(full => setOrder(current => (current?.id === full.id ? { ...current, ...full } : current)), () => {});
+    getPlatformOrder(row.id, { forceRefresh: true })
+      .then(full => setOrder(current => (current?.id === full.id ? { ...current, ...full } : current)),
+        error => Alert.alert('No se pudo cargar el detalle', error?.message || 'Inténtalo de nuevo.'));
   };
   const sheet = <OrderDetailSheet order={order} subtitlePrefix={business} onClose={() => setOrder(null)} />;
   return { open, sheet };
