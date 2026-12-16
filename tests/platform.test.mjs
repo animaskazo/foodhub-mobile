@@ -112,3 +112,24 @@ test('Negocios: estado de suscripción por fila', () => {
   assert.equal(rows.find(row => row.id === 'b').subscription.label, 'Morosa');
   assert.equal(summarizePlatform({ organizations: [{ id: 'a' }], orders: [], now: new Date(NOW) }).rows[0].subscription, null);
 });
+
+import { filterTodayOrders, summarizeTodayOrders } from '../lib/platformData.js';
+
+test('Pedidos de hoy: une negocio, ordena y resume', () => {
+  const orgs = [{ id: 'a', name: 'Burger Ñuñoa' }, { id: 'b', name: 'Café' }];
+  const today = summarizeTodayOrders([
+    { id: 1, organization_id: 'a', order_number: 10, total: 5000, status: 'delivered', created_at: '2026-12-16T12:00:00Z', order_type: 'online', delivery_type: 'delivery', customer_name: 'Ana' },
+    { id: 2, organization_id: 'b', order_number: 7, total: 3000, status: 'pending', created_at: '2026-12-16T13:00:00Z', order_type: 'pos', delivery_type: 'pickup' },
+    { id: 3, organization_id: 'a', order_number: 11, total: 9000, status: 'cancelled', created_at: '2026-12-16T11:00:00Z' },
+  ], orgs);
+  assert.deepEqual(today.rows.map(row => row.id), [2, 1, 3]);
+  assert.equal(today.count, 3);
+  assert.equal(today.revenue, 8000);
+  assert.equal(today.stores, 2);
+  assert.equal(today.open, 1);
+  assert.equal(today.rows[1].channelLabel, 'Online · Delivery');
+  assert.equal(today.rows[0].business, 'Café');
+  assert.deepEqual(filterTodayOrders(today.rows, 'nunoa').map(row => row.id), [1, 3]);
+  assert.deepEqual(filterTodayOrders(today.rows, '#7').map(row => row.id), [2]);
+  assert.deepEqual(filterTodayOrders(today.rows, 'ana').map(row => row.id), [1]);
+});
