@@ -13,7 +13,6 @@ import {
   ScrollView,
   Keyboard,
   TextInput,
-  useWindowDimensions,
   Animated,
   Easing,
   AccessibilityInfo,
@@ -166,8 +165,6 @@ export default function CheckoutScreen({
 }) {
   const [couponOpen, setCouponOpen] = useState(false);
   const insets = useSafeAreaInsets();
-  // En pantallas angostas (iPhone SE) el botón usa una etiqueta corta.
-  const compact = useWindowDimensions().width < 380;
   const busy = confirming;
   const linesTotal = lines.reduce((acc, l) => acc + l.price * l.qty, 0);
   // Base antes del cupón: la cuenta de la mesa o las líneas de la venta directa.
@@ -251,10 +248,6 @@ export default function CheckoutScreen({
       <View style={styles.footer}>
       {error ? <Text style={styles.couponError} accessibilityLiveRegion="polite">{error}</Text> : null}
       <View style={styles.footerActions}>
-      <TouchableOpacity style={styles.cancel} onPress={onCancel} disabled={busy}
-        accessibilityRole="button" accessibilityLabel="Cancelar cobro y seguir vendiendo">
-        <Text style={styles.cancelText}>Cancelar</Text>
-      </TouchableOpacity>
       <TouchableOpacity
         style={[styles.pay, paymentDisabled && styles.payDisabled]}
         onPress={handleConfirm}
@@ -267,8 +260,12 @@ export default function CheckoutScreen({
         {confirming ? (
           <ActivityIndicator color="#fff" />
         ) : (
-          <Text style={styles.payText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{compact ? 'Pagar' : 'Confirmar pago'} · {fmtMoney(charged)}</Text>
+          <Text style={styles.payText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Confirmar pago · {fmtMoney(charged)}</Text>
         )}
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.cancel} onPress={onCancel} disabled={busy}
+        accessibilityRole="button" accessibilityLabel="Cancelar cobro y seguir vendiendo">
+        <Text style={styles.cancelText}>Cancelar</Text>
       </TouchableOpacity>
       </View>
       </View>
@@ -304,7 +301,7 @@ const styles = StyleSheet.create({
   customerDock: { flexShrink: 0, paddingTop: 8, backgroundColor: SCREEN_BACKGROUND },
   customerCard: { backgroundColor: '#fff', borderRadius: 24, padding: 16 },
   footer: { paddingTop: 16 },
-  footerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  footerActions: { alignItems: 'stretch', gap: 4 },
   customerSection: { flexShrink: 0 },
   customerHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, marginBottom: 8, gap: 8 },
   customerTitleRow: { flex: 1, flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 },
@@ -419,11 +416,9 @@ const styles = StyleSheet.create({
   pay: { borderRadius: BUTTON_RADIUS,
     backgroundColor: '#000',
 
-    minHeight: 52,
-    flex: 1,
-    minWidth: 0,
-    flexShrink: 0,
-    paddingHorizontal: 12,
+    minHeight: 56,
+    alignSelf: 'stretch',
+    paddingHorizontal: 20,
     paddingVertical: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -435,18 +430,12 @@ const styles = StyleSheet.create({
   },
   payDisabled: { opacity: 0.5 },
   payText: { color: '#fff', fontWeight: '600', fontSize: 16 },
-  // Acción secundaria: superficie neutra, no compite con Confirmar.
-  cancel: { borderRadius: BUTTON_RADIUS,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.08)',
-
-    minHeight: 52,
-    paddingHorizontal: 20,
-    flexShrink: 0,
-    paddingVertical: 12,
+  // Acción secundaria: solo texto bajo Confirmar, no compite con él.
+  cancel: {
+    minHeight: 44,
+    alignSelf: 'stretch',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cancelText: { color: '#000', fontWeight: '600', fontSize: 16 },
+  cancelText: { color: '#6E6E73', fontWeight: '600', fontSize: 16 },
 });
