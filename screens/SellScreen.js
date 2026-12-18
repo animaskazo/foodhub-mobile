@@ -56,40 +56,13 @@ import { SellSkeleton } from '../components/Skeleton';
 import { prefetchImages } from '../components/SkeletonImage';
 import SearchBar, { SearchButton } from '../components/SearchBar';
 import { useReduceMotion } from '../components/PinPad';
+import { TabPill, centeredTabOffset, pillStyles } from '../components/PillTabs';
 
 // Búsqueda sin distinguir mayúsculas ni tildes: "cafe" encuentra "Café".
 const normalizeSearch = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const METHOD_LABELS = { cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transferencia' };
 
-
-// Píldora de categoría. El negro y el texto blanco siguen al dedo: su intensidad sale
-// directo de la posición del carrusel (hilo nativo), así que al deslizar entre
-// categorías una se apaga mientras la otra se enciende, sin esperar a soltar.
-function TabPill({ id, name, selected, onPress, a11yLabel, onMeasure, index, scrollX, width }) {
-  const progress = width > 0 ? scrollX.interpolate({
-    inputRange: [(index - 1) * width, index * width, (index + 1) * width],
-    outputRange: [0, 1, 0],
-    extrapolate: 'clamp',
-  }) : (selected ? 1 : 0);
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      activeOpacity={0.7}
-      accessibilityRole="tab"
-      accessibilityState={{ selected }}
-      accessibilityLabel={a11yLabel}
-      onLayout={(e) => onMeasure(id, e.nativeEvent.layout)}
-      style={styles.tab}
-    >
-      <Animated.View pointerEvents="none" style={[styles.tabFill, { opacity: progress }]} />
-      <Text style={styles.tabText} numberOfLines={1}>{name}</Text>
-      <Animated.View pointerEvents="none" style={[styles.tabLabelOn, { opacity: progress }]}>
-        <Text style={[styles.tabText, styles.tabTextOn]} numberOfLines={1}>{name}</Text>
-      </Animated.View>
-    </TouchableOpacity>
-  );
-}
 
 export default function SellScreen({ active, onBack }) {
   const insets = useSafeAreaInsets();
@@ -438,11 +411,8 @@ export default function SellScreen({ active, onBack }) {
     tabLayouts.current[id] = layout;
   }, []);
   useEffect(() => {
-    const m = tabLayouts.current[activeCat || '__all'];
-    const W = tabsWidth.current;
-    if (!m || !W) return;
-    const target = Math.max(0, m.x + m.width / 2 - W / 2);
-    tabsRef.current?.scrollTo({ x: target, animated: true });
+    const target = centeredTabOffset(tabLayouts.current[activeCat || '__all'], tabsWidth.current);
+    if (target != null) tabsRef.current?.scrollTo({ x: target, animated: true });
   }, [activeCat, categories.length]);
 
   // Toque en la tarjeta o en +: 1 toque, feedback háptico (§13).
@@ -677,8 +647,8 @@ export default function SellScreen({ active, onBack }) {
           ref={tabsRef}
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.tabs}
-          style={styles.tabsScroll}
+          contentContainerStyle={pillStyles.tabs}
+          style={pillStyles.tabsScroll}
           onLayout={(e) => {
             tabsWidth.current = e.nativeEvent.layout.width;
           }}
@@ -839,28 +809,6 @@ const styles = StyleSheet.create({
   cashButtonText: { color: '#fff', fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
   cashSecondary: { marginTop: 16, minHeight: 48, paddingHorizontal: 24, borderRadius: BUTTON_RADIUS, borderWidth: 1, borderColor: '#D8D8D8', alignItems: 'center', justifyContent: 'center' },
   cashSecondaryText: { color: '#111', fontSize: 16, fontWeight: '600' },
-  // Tabs superiores: altura fija y sin compresión para que nunca
-  // se deformen (carga async, nombres largos o rotación).
-  // Píldoras de 40pt con feedback instantáneo al tocar (§1).
-  tabsScroll: { height: 48, marginTop: 12, flexGrow: 0, flexShrink: 0 },
-  tabs: { paddingHorizontal: 16, alignItems: 'center', gap: 8 },
-  tab: { borderRadius: BUTTON_RADIUS,
-    height: 40,
-    flexShrink: 0,
-    maxWidth: 240,
-    paddingHorizontal: 16,
-
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.06)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabText: { fontSize: 14, fontWeight: '600', color: '#000' },
-  tabTextOn: { color: '#fff' },
-  // Posición absoluta explícita: StyleSheet.absoluteFillObject ya no existe en esta versión de RN.
-  tabFill: { position: 'absolute', top: -1, left: -1, right: -1, bottom: -1, borderRadius: BUTTON_RADIUS, backgroundColor: '#000' },
-  tabLabelOn: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   section: { fontSize: 15, fontWeight: '700', color: '#000', paddingHorizontal: 20, marginBottom: 6, marginTop: 8 },
   // Pager entre categorías: cada página ocupa el ancho completo y
   // el slide sincroniza el tab (§10). Listas internas con scroll propio.

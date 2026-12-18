@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import * as Haptics from 'expo-haptics';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
@@ -10,6 +9,9 @@ import TabBar, { FLOATING_POS_CLEARANCE, TAB_BAR_CLEARANCE } from '../components
 import { adminTabs } from '../components/MainTabs';
 import { ACCENT_BLUE } from '../lib/colors';
 import ScreenHeader from '../components/ScreenHeader';
+import { TabPill, centeredTabOffset, pillStyles } from '../components/PillTabs';
+import { useReduceMotion } from '../components/PinPad';
+import { pageAtOffset } from '../lib/posCatalog';
 import { Bone } from '../components/Skeleton';
 import DashboardOrderCard from '../components/DashboardOrderCard';
 import { OrderCardBone, usePlatformOrderSheet } from '../components/platform/PlatformOrderSheet';
@@ -18,7 +20,7 @@ import { Chip, Divider, Empty, Hero, KV, Kpi, KpiRow, ReportCard, SectionTitle, 
 import { BusinessLogo } from './PlatformScreen';
 import { CourtesyCard, SubscriptionCard } from '../components/platform/SubscriptionCards';
 import { fmtMoney } from '../lib/store';
-import { CONTROL_FILL, SCREEN_BACKGROUND } from '../lib/surfaces';
+import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { roleLabel } from '../lib/roles';
 import { getBusinessDetail } from '../lib/superAdmin';
 import { summarizePaymentMethods } from '../lib/paymentSummary';
@@ -67,35 +69,48 @@ export default function BusinessDetailScreen({ id }) {
   const { width } = useWindowDimensions();
   const pagerRef = useRef(null);
   const pageRefs = useRef({});
-  const chipsRef = useRef(null);
-  const chipFrames = useRef({});
-  // Página destino de un salto por chip: mientras se anima, el deslizamiento no cambia el chip.
-  const jumping = useRef(null);
+  // Mismo menú e interacción que las categorías del POS: la píldora sigue al dedo
+  // (hilo nativo), los saltos lejanos se funden y la activa queda centrada.
+  const tabsRef = useRef(null);
+  const tabLayouts = useRef({});
+  const tabsWidth = useRef(0);
+  const settledPage = useRef(0);
+  const requestedPage = useRef(null);
+  const reduceMotion = useReduceMotion();
+  const [scrollX] = useState(() => new Animated.Value(0));
+  const [pagerOpacity] = useState(() => new Animated.Value(1));
+  const onPagerScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: true }), [scrollX]);
+  const scrollToPage = (index, animated) => pagerRef.current?.scrollTo({ x: index * width, animated });
 
-  // Deja el chip elegido a la vista (con un poco del anterior asomando).
-  const revealChip = key => {
-    const frame = chipFrames.current[key];
-    if (frame) chipsRef.current?.scrollTo({ x: Math.max(0, frame.x - (frame.index ? 40 : 16)), animated: true });
-  };
-  // Tocar un chip lleva a su página; tocar el activo vuelve arriba.
+  // Tocar una píldora lleva a su página; tocar la activa vuelve arriba.
   const choose = key => {
-    if (key === section) { pageRefs.current[key]?.scrollTo({ y: 0, animated: true }); return; }
-    Haptics.selectionAsync().catch(() => {});
+    const index = Math.max(SECTIONS.findIndex(item => item.key === key), 0);
+    if (key === section && index === settledPage.current) { pageRefs.current[key]?.scrollTo({ y: 0, animated: true }); return; }
+    requestedPage.current = index;
     setSection(key);
-    revealChip(key);
-    jumping.current = key;
-    pagerRef.current?.scrollTo({ x: SECTIONS.findIndex(item => item.key === key) * width, animated: true });
+    const adjacent = Math.abs(index - settledPage.current) === 1;
+    if (adjacent || index === settledPage.current) { scrollToPage(index, adjacent); return; }
+    // Salto lejano: fundido corto en vez de recorrer todas las secciones.
+    settledPage.current = index;
+    if (reduceMotion) { scrollToPage(index, false); return; }
+    pagerOpacity.stopAnimation();
+    Animated.timing(pagerOpacity, { toValue: 0, duration: 80, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => {
+      scrollToPage(index, false);
+      Animated.timing(pagerOpacity, { toValue: 1, duration: 160, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }).start();
+    });
   };
-  // Al deslizar, el chip cambia apenas se pasa la mitad de la página.
-  const onPagerScroll = event => {
-    const index = Math.min(SECTIONS.length - 1, Math.max(0, Math.round(event.nativeEvent.contentOffset.x / width)));
-    const key = SECTIONS[index].key;
-    if (jumping.current) { if (key === jumping.current && event.nativeEvent.contentOffset.x % width < 1) jumping.current = null; return; }
-    if (key === section) return;
-    Haptics.selectionAsync().catch(() => {});
-    setSection(key);
-    revealChip(key);
+  const onPageSwiped = event => {
+    const index = pageAtOffset(event.nativeEvent.contentOffset.x, width, SECTIONS.length);
+    if (requestedPage.current != null && index !== requestedPage.current) return;
+    requestedPage.current = null;
+    settledPage.current = index;
+    setSection(SECTIONS[index].key);
   };
+  // La píldora activa siempre visible: centra la tira en ella con cada cambio.
+  useEffect(() => {
+    const target = centeredTabOffset(tabLayouts.current[section], tabsWidth.current);
+    if (target != null) tabsRef.current?.scrollTo({ x: target, animated: true });
+  }, [section]);
 
   useEffect(() => {
     if (!id) return undefined;
@@ -277,28 +292,26 @@ export default function BusinessDetailScreen({ id }) {
       style={({ pressed }) => [s.headerButton, pressed && { opacity: 0.5 }]}>
       <ExternalLink size={20} color="#737373" />
     </Pressable> : null} />
-    <ScrollView ref={chipsRef} horizontal showsHorizontalScrollIndicator={false} style={s.menu} contentContainerStyle={s.menuContent}
-      accessibilityRole="tablist">
-      {SECTIONS.map((item, index) => {
-        const selected = section === item.key;
-        return <Pressable key={item.key} onPress={() => choose(item.key)} accessibilityRole="tab" accessibilityState={{ selected }}
-          onLayout={event => { chipFrames.current[item.key] = { x: event.nativeEvent.layout.x, index }; }}
-          style={({ pressed }) => [s.chip, selected && s.chipSelected, pressed && !selected && { opacity: 0.7 }]}>
-          <Text style={[s.chipText, selected && s.chipTextSelected]}>{item.label}</Text>
-        </Pressable>;
-      })}
-    </ScrollView>
     <View style={s.screen}>
-    <ScrollView ref={pagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} directionalLockEnabled
-      scrollEventThrottle={16} onScroll={onPagerScroll}
-      onScrollBeginDrag={() => { jumping.current = null; }} onMomentumScrollEnd={() => { jumping.current = null; }} keyboardShouldPersistTaps="handled">
+    <ScrollView ref={tabsRef} horizontal showsHorizontalScrollIndicator={false} style={pillStyles.tabsScroll}
+      contentContainerStyle={pillStyles.tabs} accessibilityRole="tablist"
+      onLayout={event => { tabsWidth.current = event.nativeEvent.layout.width; }}>
+      {SECTIONS.map((item, index) => <TabPill key={item.key} id={item.key} name={item.label} index={index}
+        scrollX={scrollX} width={width} selected={section === item.key} onPress={() => choose(item.key)}
+        onMeasure={(key, layout) => { tabLayouts.current[key] = layout; }} />)}
+    </ScrollView>
+    <Animated.View style={[s.pager, { opacity: pagerOpacity }]}>
+    <Animated.ScrollView ref={pagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} directionalLockEnabled
+      decelerationRate="fast" disableIntervalMomentum scrollEventThrottle={16} onScroll={onPagerScroll}
+      onScrollBeginDrag={() => { requestedPage.current = null; }} onMomentumScrollEnd={onPageSwiped} keyboardShouldPersistTaps="handled">
       {SECTIONS.map(item => <ScrollView key={item.key} ref={node => { pageRefs.current[item.key] = node; }} style={{ width }}
         contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
         {page(item.key)}
       </ScrollView>)}
-    </ScrollView>
+    </Animated.ScrollView>
+    </Animated.View>
     </View>
     {orderSheet.sheet}
     <TabBar tabs={adminTabs()} active="platform" onChange={id => {
@@ -321,12 +334,7 @@ const s = StyleSheet.create({
   salesCaption: { fontSize: 13, lineHeight: 18, color: '#8E8E93', marginTop: 2, fontVariant: ['tabular-nums'] },
   salesTrack: { height: 4, borderRadius: 2, backgroundColor: '#F2F2F0', overflow: 'hidden', marginTop: 10 },
   salesFill: { height: '100%', borderRadius: 2, backgroundColor: ACCENT_BLUE, opacity: 0.55 },
-  menu: { flexGrow: 0, backgroundColor: '#fff' },
-  menuContent: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12, gap: 8 },
-  chip: { height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: CONTROL_FILL, alignItems: 'center', justifyContent: 'center' },
-  chipSelected: { backgroundColor: '#000' },
-  chipText: { fontSize: 15, fontWeight: '600', color: '#000' },
-  chipTextSelected: { color: '#fff' },
+  pager: { flex: 1 },
   headerButton: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   storeLink: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, backgroundColor: '#fff', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 12, marginBottom: 10 },
   storeLabel: { fontSize: 13, color: '#8E8E93' },
