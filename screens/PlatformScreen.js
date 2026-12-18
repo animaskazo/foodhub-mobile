@@ -25,8 +25,8 @@ const deltaOf = (change, label) => {
   return { tone: rounded > 0 ? 'up' : rounded < 0 ? 'down' : 'flat', text: `${signedPct(change)} ${label}` };
 };
 
-export function BusinessLogo({ uri, name, size = 44 }) {
-  const style = { width: size, height: size, borderRadius: size * 0.27 };
+export function BusinessLogo({ uri, name, size = 52 }) {
+  const style = { width: size, height: size, borderRadius: size / 2, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(0, 0, 0, 0.08)' };
   return uri ? <SkeletonImage source={{ uri }} style={style} accessible={false} />
     : <View style={[style, s.logoFallback]}><Text style={[s.logoText, { fontSize: size * 0.34 }]}>{initials(name)}</Text></View>;
 }
@@ -152,7 +152,7 @@ export default function PlatformScreen({ active }) {
       <SectionTitle>{query ? plural(rows.length, 'resultado', 'resultados') : `${plural(totals.stores, 'negocio', 'negocios')} · ventas ${DAYS} días`}</SectionTitle>
       <View style={s.group}>
         {busy ? [0, 1, 2, 3].map(index => <View key={index} style={[s.row, index < 3 && s.rowDivider]}>
-          <Bone width={44} height={44} radius={12} />
+          <Bone width={52} height={52} radius={26} />
           <View style={{ flex: 1, gap: 6 }}><Bone width="55%" height={15} /><Bone width="40%" height={12} /></View>
           <Bone width={64} height={15} />
         </View>)

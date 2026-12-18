@@ -164,7 +164,7 @@ export default function BusinessDetailScreen({ id }) {
 
       {key === 'summary' ? <>
       <View style={s.identity} accessibilityState={{ busy }}>
-        {busy ? <Bone width={56} height={56} radius={15} /> : <BusinessLogo uri={org?.logo_url} name={org?.name} size={56} />}
+        {busy ? <Bone width={76} height={76} radius={38} /> : <BusinessLogo uri={org?.logo_url} name={org?.name} size={76} />}
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
           {busy ? <><Bone width="60%" height={18} /><Bone width="45%" height={13} /></> : <>
             <Text style={s.name} numberOfLines={2}>{org?.name || 'Sin nombre'}</Text>

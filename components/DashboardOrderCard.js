@@ -44,7 +44,7 @@ const s = StyleSheet.create({
   card: { borderRadius: 16, backgroundColor: '#fff', marginBottom: 16, padding: 16 },
   body: {},
   business: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
-  businessLogo: { width: 22, height: 22, borderRadius: 6, backgroundColor: '#F2F2F0' },
+  businessLogo: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#F2F2F0', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(0, 0, 0, 0.08)' },
   businessName: { flex: 1, fontSize: 14, lineHeight: 18, fontWeight: '600', color: '#6E6E73' },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   codeRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
