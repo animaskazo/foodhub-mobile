@@ -75,6 +75,34 @@
         }
       ]
     ],
-    "scheme": "foodhub-mobile"
+    "scheme": "foodhub-mobile",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "build": {
+          "experimental": {
+            "ios": {
+              "appExtensions": [
+                {
+                  "targetName": "ExpoWidgetsTarget",
+                  "bundleIdentifier": "com.framirezgarrido.foodhub-mobile.ExpoWidgetsTarget",
+                  "entitlements": {
+                    "com.apple.security.application-groups": [
+                      "group.com.framirezgarrido.foodhub-mobile"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "projectId": "afefd4cf-6ffd-4295-b89a-81c9dbd43ca6"
+      }
+    },
+    "owner": "framirezgarrido"
   }
 }
