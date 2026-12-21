@@ -38,6 +38,12 @@
       "expo-web-browser",
       "expo-maps",
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Permite a FoodHub usar tu ubicación para mostrarte en el mapa camino a la entrega."
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Permite a FoodHub acceder a tus fotos para tu foto de perfil, los productos y las boletas de gastos.",
