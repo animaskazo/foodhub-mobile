@@ -48,7 +48,7 @@ function TabButton({ tab: { id, label, Icon }, selected, onChange }) {
   </Pressable>;
 }
 
-export default function TabBar({ tabs, active, onChange, superAdmin }) {
+export default function TabBar({ tabs, active, onChange, superAdmin, pos = true }) {
   const insets = useSafeAreaInsets();
   // Negocios (solo super-admin) flota sobre el POS para llegar rápido sin ocupar una pestaña.
   const platform = tabs.length > 1 && (superAdmin ?? isSuperAdminCached());
@@ -69,7 +69,8 @@ export default function TabBar({ tabs, active, onChange, superAdmin }) {
         </View>
       </View>}
       {/* El POS flota sobre la barra, en la esquina derecha; sin barra (vendedor) queda en su lugar. */}
-      <View style={[styles.posWrap, tabs.length > 1 ? styles.posAbove : styles.posAlone]}>
+      {/* Sin POS (repartidor): solo la barra de pestañas. */}
+      {pos && <View style={[styles.posWrap, tabs.length > 1 ? styles.posAbove : styles.posAlone]}>
       <Pressable accessibilityRole="button" accessibilityLabel={draftCount ? `Continuar venta, ${draftCount} productos` : 'Abrir punto de venta'}
         onPress={() => {
           Haptics.selectionAsync().catch(() => {});
@@ -80,7 +81,7 @@ export default function TabBar({ tabs, active, onChange, superAdmin }) {
         <Text style={styles.posLabel} allowFontScaling={false}>POS</Text>
         {draftCount > 0 && <View style={styles.draftBadge}><Text style={styles.draftCount}>{draftCount > 99 ? '99+' : draftCount}</Text></View>}
       </Pressable>
-      </View>
+      </View>}
       {platform && <View style={[styles.posWrap, styles.platformAbove]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Negocios" accessibilityState={{ selected: platformActive }}
           onPress={() => {
@@ -92,7 +93,7 @@ export default function TabBar({ tabs, active, onChange, superAdmin }) {
           <PLATFORM_TAB.Icon size={20} color={platformActive ? '#fff' : '#000'} strokeWidth={1.9} />
         </Pressable>
       </View>}
-      {draftCount > 0 && <View pointerEvents="none" style={[styles.draftCaption, tabs.length > 1 && styles.draftCaptionAbove]}><Text style={styles.draftCaptionText}>Continuar venta</Text></View>}
+      {pos && draftCount > 0 && <View pointerEvents="none" style={[styles.draftCaption, tabs.length > 1 && styles.draftCaptionAbove]}><Text style={styles.draftCaptionText}>Continuar venta</Text></View>}
     </View>
   );
 }

@@ -48,7 +48,8 @@ import { groupOrdersByMonth } from '../lib/orderGroups';
 import { countActive, emptyStateFor, daySummaryText } from '../lib/emptyStates';
 import { summarizeToday } from '../lib/todaySummary';
 import { isAdminRole } from '../lib/roles';
-import { visibleToDriver } from '../lib/delivery';
+import { DRIVER_TABS, driverTabOf, visibleToDriver } from '../lib/delivery';
+import { PillTabStrip, usePillPager } from '../components/PillTabs';
 import { peekDriverId } from '../lib/driverMode';
 
 const EMPTY_ICONS = { received: Inbox, preparing: CookingPot, ready: HandPlatter, noResults: SearchX };
@@ -255,8 +256,11 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
   const q = query.trim().toLowerCase();
   // Repartidor: solo reparto propio libre o tomado por él, sin filtro de tipo.
   const driverId = driver ? peekDriverId() : null;
+  // Repartidor: dos columnas, Listos (por entregar) y Entregados (por él).
+  const [driverTab, setDriverTab] = useState('ready');
+  const driverPager = usePillPager({ keys: DRIVER_TABS.map(tab => tab.key), active: driverTab, onChange: setDriverTab, width });
   const matchesType = useCallback(order => (driver ? visibleToDriver(order, driverId) : orderMatchesFilter(order, typeFilter)), [driver, driverId, typeFilter]);
-  const filteredFor = tab => orders.filter(order => orderMatchesTab(order, tab) && matchesType(order) && (!q ||
+  const filteredFor = tab => orders.filter(order => (driver ? driverTabOf(order, driverId) === tab : orderMatchesTab(order, tab) && matchesType(order)) && (!q ||
     String(order.order_number || '').toLowerCase().includes(q) || (order.customer_name || '').toLowerCase().includes(q)));
   // Número de pedidos activos por columna (pestañas y atajos del estado vacío).
   const tabCounts = useMemo(() => countActive(orders, matchesType), [orders, matchesType]);
@@ -270,6 +274,15 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
   }, [orders, showDaySummary]);
   const clearFilters = () => { setQuery(''); setTypeFilter('all'); };
   const renderEmpty = tab => {
+    if (driver) {
+      const ready = tab === 'ready';
+      return <View style={styles.emptyWrap}>
+        <Inbox size={40} color="#A1A1A6" strokeWidth={1.75} />
+        <Text style={styles.emptyTitle} accessibilityRole="header">{q ? 'Sin resultados' : ready ? 'Nada por entregar' : 'Aún no entregas pedidos'}</Text>
+        <Text style={styles.emptySub}>{q ? `No hay pedidos que coincidan con “${query.trim()}”.`
+          : ready ? 'Los pedidos de delivery aparecen aquí cuando cocina los marca como listos.' : 'Los pedidos que entregues quedan aquí con su foto.'}</Text>
+      </View>;
+    }
     const empty = emptyStateFor(tab, tabCounts, { query: query.trim(), filtered: typeFilter !== 'all' });
     const Icon = EMPTY_ICONS[empty.kind] || Inbox;
     return (
@@ -296,7 +309,8 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
   };
   const renderOrders = mode => {
     const filtered = filteredFor(mode);
-    const sections = mode === 'ready' ? groupOrdersByMonth(filtered) : groupActiveOrders(filtered);
+    // Repartidor: solo pedidos listos por entregar, agrupados como pedidos activos.
+    const sections = (driver ? mode === 'delivered' : mode === 'ready') ? groupOrdersByMonth(filtered) : groupActiveOrders(filtered);
     return (<SectionList
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -311,7 +325,7 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
           />
         }
         ListEmptyComponent={renderEmpty(mode)}
-        ListFooterComponent={['ready', 'history'].includes(mode) && hasMore ? <Pressable onPress={loadMore} disabled={loadingMore}
+        ListFooterComponent={!driver && ['ready', 'history'].includes(mode) && hasMore ? <Pressable onPress={loadMore} disabled={loadingMore}
           accessibilityRole="button" accessibilityLabel="Cargar más pedidos del historial" style={styles.more}>
           {loadingMore ? <ActivityIndicator color="#111" /> : <Text style={styles.modeText}>Cargar más pedidos</Text>}
         </Pressable> : null}
@@ -320,7 +334,7 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
             <Text style={styles.section}>{section.title}</Text>
             <Text style={styles.sectionSummary}>
               <Text style={styles.sectionTotal}>{fmtMoney(section.total)}</Text>
-              {['ready', 'history'].includes(mode) ? ' vendidos · ' : ' en pedidos · '}{section.data.length} {section.data.length === 1 ? 'pedido' : 'pedidos'}
+              {driver ? ' · ' : ['ready', 'history'].includes(mode) ? ' vendidos · ' : ' en pedidos · '}{section.data.length} {section.data.length === 1 ? 'pedido' : 'pedidos'}
             </Text>
           </View>
         )}
@@ -369,6 +383,15 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
       </View>} />
       {searchOpen && <SearchBar value={query} onChangeText={setQuery} inputRef={searchInputRef} placeholder="Buscar por código o cliente"
         onCancel={() => { setQuery(''); setSearchOpen(false); }} />}
+      {driver ? <>
+        <PillTabStrip items={DRIVER_TABS} active={driverTab} pager={driverPager} />
+        <Animated.View style={[styles.driverList, { opacity: driverPager.opacity }]}>
+          <Animated.ScrollView {...driverPager.pagerProps} keyboardShouldPersistTaps="handled">
+            {DRIVER_TABS.map(tab => <View key={tab.key} style={{ width }} accessibilityElementsHidden={driverTab !== tab.key}
+              importantForAccessibility={driverTab === tab.key ? 'auto' : 'no-hide-descendants'}>{renderOrders(tab.key)}</View>)}
+          </Animated.ScrollView>
+        </Animated.View>
+      </> : <>
       <View style={styles.modesScroll} onLayout={event => setMenuWidth(event.nativeEvent.layout.width)} {...selectorDrag.panHandlers}>
         <View style={styles.modes} accessibilityRole="tablist">
           <Animated.View pointerEvents="none" style={[styles.modeIndicator, { width: (menuWidth - 16) / 3,
@@ -402,6 +425,7 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
         renderItem={({ item }) => <View style={{ width, height: pagerHeight || '100%' }} accessibilityElementsHidden={mode !== item.id}>{renderOrders(item.id)}</View>} />
       {newAbove[mode] > 0 && <NewOrdersPill count={newAbove[mode]} up={newestOnTop(mode)} reduceMotion={reduceMotion} onPress={() => scrollToArrival(mode)} />}
       </View>
+      </>}
 
       {filterOpen && <OrderFilterSheet value={typeFilter} onChange={setTypeFilter} onClose={() => setFilterOpen(false)} />}
 
@@ -454,6 +478,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   headerActions: { flexDirection: 'row', alignItems: 'center' },
+  driverList: { flex: 1 },
   searchButton: { borderRadius: BUTTON_RADIUS,  width: 44, height: 44,  backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   error: { color: '#FF3B30', fontSize: 13, paddingHorizontal: 16 },
   list: { paddingHorizontal: 16, paddingBottom: TAB_BAR_CLEARANCE, flexGrow: 1 },

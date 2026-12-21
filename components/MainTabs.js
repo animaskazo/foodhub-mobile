@@ -1,4 +1,4 @@
-import { Building, ChartColumn, LayoutDashboard, ReceiptText, Tags, Wallet } from 'lucide-react-native';
+import { Bike, Building, ChartColumn, LayoutDashboard, ReceiptText, Tags, Wallet } from 'lucide-react-native';
 import { peekMyStore } from '../lib/store';
 import { peekSuperAdmin } from '../lib/superAdmin';
 export const MAIN_TABS = [
@@ -10,6 +10,12 @@ export const MAIN_TABS = [
 ];
 
 // Vendedor (cashier, waiter, kitchen): solo Pedidos; el punto de venta se abre con el botón azul, igual que el admin.
+// Repartidor: su resumen del día y los repartos. Sin POS.
+export const DRIVER_TABS = [
+  { id: 'home', label: 'Resumen', Icon: LayoutDashboard },
+  { id: 'deliveries', label: 'Repartos', Icon: Bike },
+];
+
 export const SELLER_TABS = [
   { id: 'sales', label: 'Pedidos', Icon: ReceiptText },
 ];

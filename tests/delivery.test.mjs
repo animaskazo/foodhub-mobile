@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canDeliver, deliveryPhotoPath, driverStep, isOwnDelivery, visibleToDriver } from '../lib/delivery.js';
+import { canDeliver, deliveryPhotoPath, driverDaySummary, driverStep, driverTabOf, isOwnDelivery, visibleToDriver } from '../lib/delivery.js';
 
 test('solo el reparto propio cuenta para el repartidor', () => {
   assert.equal(isOwnDelivery({ delivery_type: 'delivery', delivery_provider: 'own' }), true);
@@ -11,10 +11,13 @@ test('solo el reparto propio cuenta para el repartidor', () => {
   assert.equal(isOwnDelivery({ order_type: 'table' }), false);
 });
 
-test('se puede entregar mientras el pedido no esté cerrado', () => {
+test('el repartidor solo ve y entrega pedidos listos', () => {
   const order = status => ({ delivery_type: 'delivery', status });
-  for (const status of ['pending', 'confirmed', 'preparing', 'ready', 'scheduled']) assert.equal(canDeliver(order(status)), true, status);
-  for (const status of ['delivered', 'cancelled', 'refunded']) assert.equal(canDeliver(order(status)), false, status);
+  assert.equal(canDeliver(order('ready')), true);
+  for (const status of ['pending', 'confirmed', 'preparing', 'scheduled', 'delivered', 'cancelled', 'refunded']) {
+    assert.equal(canDeliver(order(status)), false, status);
+    assert.equal(visibleToDriver(order(status), 'me'), false, status);
+  }
 });
 
 test('la foto de entrega usa el id del pedido', () => {
@@ -36,4 +39,32 @@ test('el repartidor ve los libres y los suyos, y toma antes de entregar', () => 
   assert.equal(driverStep(other, 'me'), null);
   assert.equal(driverStep({ ...mine, status: 'delivered' }, 'me'), null);
   assert.equal(driverStep(free, null), null);
+});
+
+test('columnas del repartidor: listos y entregados por él', () => {
+  const base = { delivery_type: 'delivery' };
+  assert.equal(driverTabOf({ ...base, status: 'ready' }, 'me'), 'ready');
+  assert.equal(driverTabOf({ ...base, status: 'ready', driver_id: 'me' }, 'me'), 'ready');
+  assert.equal(driverTabOf({ ...base, status: 'delivered', driver_id: 'me' }, 'me'), 'delivered');
+  assert.equal(driverTabOf({ ...base, status: 'delivered', driver_id: 'otro' }, 'me'), null);
+  assert.equal(driverTabOf({ ...base, status: 'delivered', driver_id: null }, 'me'), null);
+  assert.equal(driverTabOf({ ...base, status: 'preparing' }, 'me'), null);
+  assert.equal(driverTabOf({ ...base, status: 'ready' }, null), null);
+});
+
+test('resumen del día del repartidor', () => {
+  const delivered = [
+    { total: 10000, picked_up_at: '2026-12-21T12:00:00Z', delivered_at: '2026-12-21T12:20:00Z' },
+    { total: '5000', picked_up_at: '2026-12-21T13:00:00Z', delivered_at: '2026-12-21T13:30:00Z' },
+    { total: 2000, picked_up_at: null, delivered_at: '2026-12-21T14:00:00Z' },
+  ];
+  const ready = [
+    { delivery_type: 'delivery', status: 'ready' },
+    { delivery_type: 'delivery', status: 'ready', driver_id: 'me' },
+    { delivery_type: 'delivery', status: 'ready', driver_id: 'otro' },
+    { delivery_type: 'delivery', status: 'ready', delivery_provider: 'uber_direct' },
+  ];
+  assert.deepEqual(driverDaySummary(delivered, ready, 'me'),
+    { deliveredCount: 3, deliveredTotal: 17000, waiting: 1, onTheWay: 1, avgMinutes: 25 });
+  assert.equal(driverDaySummary([], [], 'me').avgMinutes, null);
 });

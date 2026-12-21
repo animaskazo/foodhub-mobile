@@ -4,7 +4,8 @@ import { View, StyleSheet, ActivityIndicator, Text, Pressable } from 'react-nati
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams, usePathname } from 'expo-router';
-import { MAIN_TABS, SELLER_TABS } from './components/MainTabs';
+import { DRIVER_TABS, MAIN_TABS, SELLER_TABS } from './components/MainTabs';
+import DriverHomeScreen from './screens/DriverHomeScreen';
 import { supabase } from './lib/supabase';
 import { getMyStore, clearStoreCache, peekMyStore } from './lib/store';
 import { isAdminRole, isDriverRole } from './lib/roles';
@@ -33,6 +34,8 @@ export default function App() {
   const [checking, setChecking] = useState(true);
   const [rememberedAccount, setRememberedAccount] = useState(null);
   const [tab, setTab] = useState(section === 'sales' ? 'sales' : 'dashboard');
+  // Repartidor: Resumen (principal) y Repartos.
+  const [driverTab, setDriverTab] = useState('home');
   useEffect(() => {
     if (['dashboard', 'sales', 'reports', 'expenses', 'platform'].includes(section)) setTab(section);
     if (section === 'sell') {
@@ -132,7 +135,7 @@ export default function App() {
   });
 
   // Aviso de pedido nuevo (tienda online y WhatsApp) sobre cualquier pantalla.
-  useNewOrderAlerts({ organizationId: widgetStore?.organizationId, branchIds: widgetStore?.branchIds, enabled: !!session && !!widgetStore });
+  useNewOrderAlerts({ organizationId: widgetStore?.organizationId, branchIds: widgetStore?.branchIds, enabled: !!session && !!widgetStore && !isDriverRole(role) });
 
   if (checking) {
     return <LoginSkeleton />;
@@ -157,13 +160,32 @@ export default function App() {
       clearStoreCache();
       await supabase.auth.signOut();
     };
+    // Repartidor: sin POS. Abre en su resumen del día y cambia a Repartos con la barra.
+    if (isDriverRole(role)) return (
+      <SafeAreaProvider>
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <StatusBar style="dark" />
+        <View style={styles.body}>
+          <View style={[styles.tabPage, driverTab === 'home' && styles.tabPageActive]}>
+            <DriverHomeScreen active={focused && driverTab === 'home'} onProfile={() => setProfileOpen(true)}
+              onOpenDeliveries={() => setDriverTab('deliveries')} />
+          </View>
+          <View style={[styles.tabPage, driverTab === 'deliveries' && styles.tabPageActive]}>
+            <SalesScreen active={focused && driverTab === 'deliveries'} driver onProfile={() => setProfileOpen(true)} />
+          </View>
+          <TabBar tabs={DRIVER_TABS} active={driverTab} onChange={setDriverTab} superAdmin={false} pos={false} />
+        </View>
+        <BusinessProfile visible={profileOpen} onClose={() => setProfileOpen(false)} onLogout={handleLogout} />
+      </SafeAreaView>
+      </SafeAreaProvider>
+    );
     return (
       <SafeAreaProvider>
       <SafeAreaView style={styles.container} edges={['top']}>
         <StatusBar style="dark" />
         <SellerLanding focused={focused} landed={sellerLanded} />
         <View style={styles.body}>
-          <SalesScreen active={focused} driver={isDriverRole(role)} onProfile={() => setProfileOpen(true)} />
+          <SalesScreen active={focused} onProfile={() => setProfileOpen(true)} />
           <TabBar tabs={SELLER_TABS} active="sales" onChange={() => {}} />
         </View>
         <BusinessProfile visible={profileOpen} onClose={() => setProfileOpen(false)} onLogout={handleLogout} />
