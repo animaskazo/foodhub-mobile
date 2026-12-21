@@ -4,7 +4,7 @@ import { View, StyleSheet, ActivityIndicator, Text, Pressable } from 'react-nati
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams, usePathname } from 'expo-router';
-import { MAIN_TABS, PLATFORM_TAB, SELLER_TABS } from './components/MainTabs';
+import { MAIN_TABS, SELLER_TABS } from './components/MainTabs';
 import { supabase } from './lib/supabase';
 import { getMyStore, clearStoreCache, peekMyStore } from './lib/store';
 import { isAdminRole } from './lib/roles';
@@ -20,6 +20,7 @@ import { rememberedLogin } from './lib/rememberedLogin';
 import DashboardScreen from './screens/DashboardScreen';
 import ReportsScreen from './screens/ReportsScreen';
 import PlatformScreen from './screens/PlatformScreen';
+import ExpensesScreen from './screens/ExpensesScreen';
 import { checkSuperAdmin, clearSuperAdmin, peekSuperAdmin } from './lib/superAdmin';
 import SalesScreen from './screens/SalesScreen';
 import { LoginSkeleton } from './components/Skeleton';
@@ -33,7 +34,7 @@ export default function App() {
   const [rememberedAccount, setRememberedAccount] = useState(null);
   const [tab, setTab] = useState(section === 'sales' ? 'sales' : 'dashboard');
   useEffect(() => {
-    if (['dashboard', 'sales', 'reports', 'platform'].includes(section)) setTab(section);
+    if (['dashboard', 'sales', 'reports', 'expenses', 'platform'].includes(section)) setTab(section);
     if (section === 'sell') {
       router.setParams({ section: 'dashboard' });
       router.navigate('/pos');
@@ -193,10 +194,13 @@ export default function App() {
         <View style={[styles.tabPage, tab === 'reports' && styles.tabPageActive]}>
           <ReportsScreen active={focused && tab === 'reports'} />
         </View>
+        <View style={[styles.tabPage, tab === 'expenses' && styles.tabPageActive]}>
+          <ExpensesScreen active={focused && tab === 'expenses'} />
+        </View>
         {superAdmin && <View style={[styles.tabPage, tab === 'platform' && styles.tabPageActive]}>
           <PlatformScreen active={focused && tab === 'platform'} />
         </View>}
-        <TabBar tabs={superAdmin ? [...MAIN_TABS, PLATFORM_TAB] : MAIN_TABS} active={tab} onChange={(id) => {
+        <TabBar tabs={MAIN_TABS} superAdmin={superAdmin} active={tab} onChange={(id) => {
           if (id === 'products') router.push('/products');
           else { setTab(id); router.setParams({ section: id }); }
         }} />

@@ -10,6 +10,7 @@ import {
 import { router } from 'expo-router';
 import usePosDraft from '../hooks/usePosDraft';
 import PosIcon from './PosIcon';
+import { PLATFORM_TAB, isSuperAdminCached } from './MainTabs';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -22,6 +23,7 @@ const ACTIVE = '#000';
 const INACTIVE = '#8E8E93';
 const BAR_HEIGHT = 66; // barra de pestañas: cápsula con aire para íconos y nombres
 const POS_GAP = 12;
+const PLATFORM_HEIGHT = 48; // botón de Negocios (super-admin) sobre el POS
 const POS_INSET = 12; // el POS se corre un poco hacia adentro desde el borde derecho // separación entre la barra y el botón del POS que flota sobre ella
 // Alto extra que ocupa el POS cuando flota sobre la barra (pantallas con pestañas).
 export const FLOATING_POS_CLEARANCE = FOOTER_HEIGHT + POS_GAP;
@@ -46,8 +48,11 @@ function TabButton({ tab: { id, label, Icon }, selected, onChange }) {
   </Pressable>;
 }
 
-export default function TabBar({ tabs, active, onChange }) {
+export default function TabBar({ tabs, active, onChange, superAdmin }) {
   const insets = useSafeAreaInsets();
+  // Negocios (solo super-admin) flota sobre el POS para llegar rápido sin ocupar una pestaña.
+  const platform = tabs.length > 1 && (superAdmin ?? isSuperAdminCached());
+  const platformActive = active === PLATFORM_TAB.id;
   const draft = usePosDraft();
   const draftCount = Object.values(draft.cart).reduce((sum, line) => sum + line.qty, 0);
 
@@ -76,6 +81,17 @@ export default function TabBar({ tabs, active, onChange }) {
         {draftCount > 0 && <View style={styles.draftBadge}><Text style={styles.draftCount}>{draftCount > 99 ? '99+' : draftCount}</Text></View>}
       </Pressable>
       </View>
+      {platform && <View style={[styles.posWrap, styles.platformAbove]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Negocios" accessibilityState={{ selected: platformActive }}
+          onPress={() => {
+            if (platformActive) return;
+            Haptics.selectionAsync().catch(() => {});
+            onChange(PLATFORM_TAB.id);
+          }}
+          style={({ pressed }) => [styles.platformButton, platformActive && styles.platformButtonActive, pressed && { opacity: 0.7 }]}>
+          <PLATFORM_TAB.Icon size={20} color={platformActive ? '#fff' : '#000'} strokeWidth={1.9} />
+        </Pressable>
+      </View>}
       {draftCount > 0 && <View pointerEvents="none" style={[styles.draftCaption, tabs.length > 1 && styles.draftCaptionAbove]}><Text style={styles.draftCaptionText}>Continuar venta</Text></View>}
     </View>
   );
@@ -95,6 +111,12 @@ const styles = StyleSheet.create({
   posLabel: { fontSize: 9, lineHeight: 11, fontWeight: '700', color: '#fff', letterSpacing: 0.6, marginTop: 1 },
   posWrap: { position: 'absolute', top: 0, right: POS_INSET, width: FOOTER_HEIGHT, height: FOOTER_HEIGHT },
   posAbove: { top: -(FOOTER_HEIGHT + POS_GAP) },
+  // Negocios: un escalón sobre el POS, mismo ancho y un poco más bajo para no competir con él.
+  platformAbove: { top: -(FOOTER_HEIGHT + POS_GAP) * 2 + 6, height: PLATFORM_HEIGHT, alignItems: 'center', justifyContent: 'center' },
+  platformButton: { width: PLATFORM_HEIGHT, height: PLATFORM_HEIGHT, borderRadius: PLATFORM_HEIGHT / 2, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth, borderColor: '#DCDCDC',
+    shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
+  platformButtonActive: { backgroundColor: '#000', borderColor: '#000' },
   posAlone: { top: BAR_HEIGHT - FOOTER_HEIGHT },
   draftCaptionAbove: { bottom: undefined, top: -(FOOTER_HEIGHT + POS_GAP) + 12, right: POS_INSET + FOOTER_HEIGHT + 10 },
   posButton: { borderRadius: BUTTON_RADIUS,

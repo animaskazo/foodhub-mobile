@@ -40,8 +40,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Permite a FoodHub acceder a tus fotos y videos para tu foto de perfil y los productos.",
-          "cameraPermission": false,
+          "photosPermission": "Permite a FoodHub acceder a tus fotos para tu foto de perfil, los productos y las boletas de gastos.",
+          "cameraPermission": "Permite a FoodHub usar la cámara para fotografiar boletas y facturas de tus gastos.",
           "microphonePermission": false
         }
       ],

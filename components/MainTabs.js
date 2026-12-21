@@ -1,4 +1,4 @@
-import { Building, ChartColumn, LayoutDashboard, ReceiptText, Tags } from 'lucide-react-native';
+import { Building, ChartColumn, LayoutDashboard, ReceiptText, Tags, Wallet } from 'lucide-react-native';
 import { peekMyStore } from '../lib/store';
 import { peekSuperAdmin } from '../lib/superAdmin';
 export const MAIN_TABS = [
@@ -6,6 +6,7 @@ export const MAIN_TABS = [
   { id: 'sales', label: 'Pedidos', Icon: ReceiptText },
   { id: 'reports', label: 'Reportes', Icon: ChartColumn },
   { id: 'products', label: 'Productos', Icon: Tags },
+  { id: 'expenses', label: 'Gastos', Icon: Wallet },
 ];
 
 // Vendedor (cashier, waiter, kitchen): solo Pedidos; el punto de venta se abre con el botón azul, igual que el admin.
@@ -13,8 +14,11 @@ export const SELLER_TABS = [
   { id: 'sales', label: 'Pedidos', Icon: ReceiptText },
 ];
 
-// Solo super-admin: todos los negocios de la plataforma.
+// Solo super-admin: todos los negocios de la plataforma. No es pestaña: flota sobre el POS.
 export const PLATFORM_TAB = { id: 'platform', label: 'Negocios', Icon: Building };
 
-// Pestañas de un administrador: suma Negocios si es super-admin (ya verificado al entrar).
-export const adminTabs = () => (peekSuperAdmin(peekMyStore()?.user?.id) ? [...MAIN_TABS, PLATFORM_TAB] : MAIN_TABS);
+// Super-admin ya verificado al entrar (lectura síncrona del caché).
+export const isSuperAdminCached = () => peekSuperAdmin(peekMyStore()?.user?.id) === true;
+
+// Pestañas de un administrador (Negocios va aparte, en el botón flotante).
+export const adminTabs = () => MAIN_TABS;
