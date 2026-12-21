@@ -4,8 +4,8 @@ import { peekSuperAdmin } from '../lib/superAdmin';
 export const MAIN_TABS = [
   { id: 'dashboard', label: 'Resumen', Icon: LayoutDashboard },
   { id: 'sales', label: 'Pedidos', Icon: ReceiptText },
-  { id: 'reports', label: 'Reportes', Icon: ChartColumn },
   { id: 'products', label: 'Productos', Icon: Tags },
+  { id: 'reports', label: 'Reportes', Icon: ChartColumn },
   { id: 'expenses', label: 'Gastos', Icon: Wallet },
 ];
 
