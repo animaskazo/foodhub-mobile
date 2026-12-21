@@ -48,7 +48,8 @@ import { groupOrdersByMonth } from '../lib/orderGroups';
 import { countActive, emptyStateFor, daySummaryText } from '../lib/emptyStates';
 import { summarizeToday } from '../lib/todaySummary';
 import { isAdminRole } from '../lib/roles';
-import { isOwnDelivery } from '../lib/delivery';
+import { visibleToDriver } from '../lib/delivery';
+import { peekDriverId } from '../lib/driverMode';
 
 const EMPTY_ICONS = { received: Inbox, preparing: CookingPot, ready: HandPlatter, noResults: SearchX };
 
@@ -252,8 +253,9 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
   };
 
   const q = query.trim().toLowerCase();
-  // Modo repartidor: solo los pedidos de reparto propio, sin filtro de tipo.
-  const matchesType = useCallback(order => (driver ? isOwnDelivery(order) : orderMatchesFilter(order, typeFilter)), [driver, typeFilter]);
+  // Repartidor: solo reparto propio libre o tomado por él, sin filtro de tipo.
+  const driverId = driver ? peekDriverId() : null;
+  const matchesType = useCallback(order => (driver ? visibleToDriver(order, driverId) : orderMatchesFilter(order, typeFilter)), [driver, driverId, typeFilter]);
   const filteredFor = tab => orders.filter(order => orderMatchesTab(order, tab) && matchesType(order) && (!q ||
     String(order.order_number || '').toLowerCase().includes(q) || (order.customer_name || '').toLowerCase().includes(q)));
   // Número de pedidos activos por columna (pestañas y atajos del estado vacío).

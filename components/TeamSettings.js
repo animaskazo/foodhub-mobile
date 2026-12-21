@@ -8,7 +8,10 @@ import { LinkRow, Section, list } from './SettingsList';
 import { createSeller, fetchTeam, resetSellerPin, setSellerActive } from '../lib/team';
 import { formatPin, isEmail, memberActions, memberSubtitle, sortTeam } from '../lib/teamState';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
+import SegmentedControl from './SegmentedControl';
 import { ACCENT_BLUE } from '../lib/colors';
+
+const ROLE_OPTIONS = [{ key: 'cashier', label: 'Vendedor' }, { key: 'driver', label: 'Repartidor' }];
 
 // El PIN temporal se muestra una sola vez: grande, separado en dos grupos para dictarlo,
 // con Compartir (WhatsApp, Mensajes) y Listo para descartarlo.
@@ -30,8 +33,9 @@ function PinCard({ pin, name, onDone }) {
   </View>;
 }
 
-// Alta de un vendedor: nombre y correo. El correo se valida al salir del campo, no al enviar.
+// Alta de un vendedor o repartidor: rol, nombre y correo. El correo se valida al salir del campo, no al enviar.
 function NewSeller({ organizationId, onCreated, onCancel }) {
+  const [role, setRole] = useState('cashier');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [emailTouched, setEmailTouched] = useState(false);
@@ -44,7 +48,7 @@ function NewSeller({ organizationId, onCreated, onCancel }) {
     if (!isEmail(email) || busy) { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {}); return; }
     setBusy(true); setError('');
     try {
-      const data = await createSeller({ name, email, organizationId });
+      const data = await createSeller({ name, email, organizationId, role });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       onCreated({ pin: data.pin, name: name.trim() || email.trim().split('@')[0] });
     } catch (err) {
@@ -52,8 +56,12 @@ function NewSeller({ organizationId, onCreated, onCancel }) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
     } finally { setBusy(false); }
   };
-  return <Section title="Nuevo vendedor" footer={error || (emailInvalid ? 'Revisa el correo: falta algo, como la @ o el dominio.' : 'Entrará con este correo y un PIN de 6 dígitos.')}
+  return <Section title={role === 'driver' ? 'Nuevo repartidor' : 'Nuevo vendedor'} footer={error || (emailInvalid ? 'Revisa el correo: falta algo, como la @ o el dominio.'
+    : role === 'driver' ? 'Entrará con este correo y un PIN de 6 dígitos. Solo verá los pedidos de delivery del local.' : 'Entrará con este correo y un PIN de 6 dígitos.')}
     footerTone={error || emailInvalid ? 'error' : undefined}>
+    <View style={styles.roleRow}>
+      <SegmentedControl options={ROLE_OPTIONS} value={role} onChange={setRole} />
+    </View>
     <View style={[list.row, styles.field]}>
       <View style={[list.body, list.divider]}>
         <Text style={styles.fieldLabel}>Nombre</Text>
@@ -147,7 +155,7 @@ export default function TeamSettings({ organizationId, myId, initial, onBack }) 
       {adding ? <NewSeller organizationId={organizationId} onCancel={() => setAdding(false)}
         onCreated={created => { setAdding(false); setPinCard(created); load(); }} />
         : <Section>
-          <LinkRow Icon={UserPlus} tint={ACCENT_BLUE} title="Agregar vendedor" onPress={() => { setPinCard(null); setAdding(true); }} />
+          <LinkRow Icon={UserPlus} tint={ACCENT_BLUE} title="Agregar vendedor o repartidor" onPress={() => { setPinCard(null); setAdding(true); }} />
         </Section>}
 
       {!members ? <View style={styles.center}>
@@ -174,6 +182,7 @@ export default function TeamSettings({ organizationId, myId, initial, onBack }) 
 }
 
 const styles = StyleSheet.create({
+  roleRow: { padding: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E2E2DE' },
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
   content: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 48 },
   center: { alignItems: 'center', padding: 32, gap: 14 },

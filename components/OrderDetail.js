@@ -3,7 +3,7 @@ import OrderStateCard from './OrderStateCard';
 import OrderPaymentCard from './OrderPaymentCard';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import DeliveryMap from './DeliveryMap';
-import { DeliverAction, DeliveryPhoto } from './DeliveryProof';
+import { DeliverAction, DeliveryInfo } from './DeliveryProof';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import Image from './SkeletonImage';
 import React, { useMemo } from 'react';
@@ -156,7 +156,7 @@ export default function OrderDetail({ order, onEditStatus, onOrderUpdated, onEdi
               </InfoRow>
             ) : null}
         </OrderInfoCard>
-      <DeliveryPhoto order={order} />
+      <DeliveryInfo key={order.delivery_photo_url || 'none'} order={order} />
     </View>
   );
 }
