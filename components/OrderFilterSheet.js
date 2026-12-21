@@ -6,14 +6,15 @@ import ScreenHeader from './ScreenHeader';
 import { ORDER_FILTERS } from '../lib/orderFilters';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 
-export default function OrderFilterSheet({ value, onChange, onClose }) {
+// Hoja de filtro de una sola opción. Por defecto, tipos de pedido; también la usan Gastos (title/options).
+export default function OrderFilterSheet({ value, onChange, onClose, title = 'Tipo de pedido', options = ORDER_FILTERS }) {
   const insets = useSafeAreaInsets();
   return <Modal visible animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={onClose}>
     <View style={s.sheet} accessibilityViewIsModal>
-      <ScreenHeader title="Tipo de pedido" onClose={onClose} />
+      <ScreenHeader title={title} onClose={onClose} />
       <ScrollView contentContainerStyle={[s.content, { paddingBottom: Math.max(20, insets.bottom) }]}>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Tipo de pedido" style={s.options}>
-          {ORDER_FILTERS.map(({ id, label }) => <Pressable key={id} accessibilityRole="radio"
+        <View accessibilityRole="radiogroup" accessibilityLabel={title} style={s.options}>
+          {options.map(({ id, label }) => <Pressable key={id} accessibilityRole="radio"
             accessibilityState={{ checked: value === id }} onPress={() => { onChange(id); onClose(); }}
             style={({ pressed }) => [s.option, pressed && { opacity: 0.55 }]}>
             <Text style={[s.label, value === id && s.selected]}>{label}</Text>

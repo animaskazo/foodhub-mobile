@@ -2,9 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActionSheetIOS, Alert, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { Camera, Plus, ReceiptText, Repeat } from 'lucide-react-native';
+import { Camera, Funnel, Plus, ReceiptText, Repeat, X } from 'lucide-react-native';
 import ScreenHeader from '../components/ScreenHeader';
-import SegmentedControl from '../components/SegmentedControl';
+import OrderFilterSheet from '../components/OrderFilterSheet';
 import { Bone } from '../components/Skeleton';
 import { FLOATING_POS_CLEARANCE, TAB_BAR_CLEARANCE } from '../components/TabBar';
 import { Empty, Hero, Kpi, KpiRow, fmtCompact, plural, signedPct } from '../components/reports/ReportUI';
@@ -14,6 +14,7 @@ import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { EXPENSE_KINDS, groupByMonth, monthSummary } from '../lib/expenseData';
 import { captureReceipt, consumeExpensesChanged, getExpenses, peekExpenses, stageReceipt } from '../lib/expenses';
 
+const KIND_FILTERS = EXPENSE_KINDS.map(kind => ({ id: kind.key, label: kind.label }));
 const DAY = new Intl.DateTimeFormat('es-CL', { day: 'numeric', month: 'short' });
 const dayLabel = iso => DAY.format(new Date(`${iso}T12:00:00`)).replace(/\./g, '');
 const EMPTY = { all: 'Aún no registras gastos. Fotografía una boleta o agrega uno a mano.', fixed: 'Sin gastos fijos. Marca un gasto como fijo para que se repita cada mes.', variable: 'Sin gastos variables en los últimos 12 meses.' };
@@ -83,6 +84,8 @@ export default function ExpensesScreen({ active }) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [kind, setKind] = useState('all');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const kindLabel = EXPENSE_KINDS.find(item => item.key === kind)?.label || 'Todos';
 
   useEffect(() => {
     if (!active) return undefined;
@@ -112,15 +115,18 @@ export default function ExpensesScreen({ active }) {
   };
 
   return <View style={s.container}>
-    <ScreenHeader title="Gastos" style={s.headerFlat} action={
+    <ScreenHeader title="Gastos" leading={
+      <Pressable onPress={() => setFilterOpen(true)} hitSlop={8} accessibilityRole="button"
+        accessibilityLabel={`Filtrar gastos: ${kindLabel}`} accessibilityState={{ expanded: filterOpen }}
+        style={({ pressed }) => [s.headerButton, pressed && { opacity: 0.5 }]}>
+        <Funnel size={20} color={kind === 'all' ? '#737373' : '#000'} fill={kind === 'all' ? 'none' : '#000'} />
+      </Pressable>
+    } action={
       <Pressable onPress={() => { Haptics.selectionAsync().catch(() => {}); chooseSource(); }} hitSlop={8}
         accessibilityRole="button" accessibilityLabel="Agregar gasto" style={({ pressed }) => [s.headerButton, pressed && { opacity: 0.5 }]}>
         <Plus size={24} color="#111" strokeWidth={2} />
       </Pressable>
     } />
-    <View style={s.switcher}>
-      <SegmentedControl options={EXPENSE_KINDS} value={kind} onChange={setKind} />
-    </View>
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
       {error ? <Text style={s.error}>{error}</Text> : null}
@@ -150,6 +156,11 @@ export default function ExpensesScreen({ active }) {
         <Kpi loading={busy} value={summary.count.toLocaleString('es-CL')} label="Gastos" detail="este mes" />
       </KpiRow>
 
+      {kind !== 'all' ? <Pressable onPress={() => setKind('all')} accessibilityRole="button" accessibilityLabel={`Quitar filtro ${kindLabel}`}
+        style={({ pressed }) => [s.activeFilter, pressed && { opacity: 0.6 }]}>
+        <Text style={s.activeFilterText}>Solo {kindLabel.toLowerCase()}</Text>
+        <X size={15} color="#fff" strokeWidth={2.4} />
+      </Pressable> : null}
       {busy ? <><View style={s.monthHead}><Bone width={120} height={17} /></View><MonthSkeleton /></>
         : months.length ? months.map(month => <View key={month.key} style={s.month}>
           <View style={s.monthHead} accessible accessibilityRole="header" accessibilityLabel={`${month.label}: ${fmtMoney(month.total)}, ${plural(month.count, 'gasto', 'gastos')}`}>
@@ -165,14 +176,15 @@ export default function ExpensesScreen({ active }) {
         </View>)
           : <View style={[s.group, s.pad]}><Empty text={error ? 'Los gastos no están disponibles por ahora.' : EMPTY[kind]} /></View>}
     </ScrollView>
+    {filterOpen && <OrderFilterSheet title="Tipo de gasto" options={KIND_FILTERS} value={kind} onChange={setKind} onClose={() => setFilterOpen(false)} />}
   </View>;
 }
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
-  headerFlat: { borderBottomWidth: 0 },
   headerButton: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  switcher: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 10, backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#D8D8D8' },
+  activeFilter: { alignSelf: 'flex-start', minHeight: 36, borderRadius: 18, backgroundColor: '#000', flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 14, paddingRight: 12, marginTop: 20 },
+  activeFilterText: { fontSize: 14, fontWeight: '600', color: '#fff' },
   content: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: TAB_BAR_CLEARANCE + FLOATING_POS_CLEARANCE + 16 },
   error: { color: '#C4161C', fontSize: 14, lineHeight: 19, marginBottom: 10 },
   scan: { minHeight: 56, borderRadius: BUTTON_RADIUS, backgroundColor: '#000', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 20,
