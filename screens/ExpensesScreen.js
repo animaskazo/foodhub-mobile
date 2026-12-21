@@ -12,7 +12,7 @@ import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import { fmtMoney } from '../lib/store';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { EXPENSE_KINDS, groupByMonth, monthSummary } from '../lib/expenseData';
-import { captureReceipt, getExpenses, peekExpenses, stageReceipt } from '../lib/expenses';
+import { captureReceipt, consumeExpensesChanged, getExpenses, peekExpenses, stageReceipt } from '../lib/expenses';
 
 const DAY = new Intl.DateTimeFormat('es-CL', { day: 'numeric', month: 'short' });
 const dayLabel = iso => DAY.format(new Date(`${iso}T12:00:00`)).replace(/\./g, '');
@@ -87,7 +87,8 @@ export default function ExpensesScreen({ active }) {
   useEffect(() => {
     if (!active) return undefined;
     let live = true;
-    getExpenses()
+    // Al volver de guardar o eliminar, pide datos frescos sin pasar por el caché.
+    getExpenses({ forceRefresh: consumeExpensesChanged() })
       .then(next => { if (live) { setData(next); setError(''); } },
         err => { if (live) setError(err?.message || 'No se pudieron cargar los gastos.'); })
       .finally(() => { if (live) setLoading(false); });

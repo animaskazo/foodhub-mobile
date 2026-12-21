@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -7,6 +7,7 @@ import * as Haptics from 'expo-haptics';
 import { Camera, ChevronLeft, ChevronRight, ImagePlus, Sparkles, Trash2 } from 'lucide-react-native';
 import Image from '../components/SkeletonImage';
 import ScreenHeader from '../components/ScreenHeader';
+import DoneOverlay from '../components/DoneOverlay';
 import SegmentedControl from '../components/SegmentedControl';
 import { Bone } from '../components/Skeleton';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
@@ -52,6 +53,9 @@ export default function ExpenseEditorScreen() {
   const [reading, setReading] = useState(photo ? 'reading' : 'idle');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // Confirmación visual (check sobre el contenido desenfocado) antes de volver a la lista.
+  const [done, setDone] = useState(null);
+  const finish = useCallback(() => router.back(), []);
   const upload = useRef(null);
   const touched = useRef(false);
 
@@ -118,7 +122,7 @@ export default function ExpenseEditorScreen() {
       if (photo && upload.current) receiptUrl = await upload.current;
       await saveExpense({ ...draft, receiptUrl }, existing?.id || null);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      router.back();
+      setDone('Guardado');
     } catch (err) {
       setError(err?.message || 'No se pudo guardar el gasto.');
       setSaving(false);
@@ -132,7 +136,7 @@ export default function ExpenseEditorScreen() {
         { text: 'Cancelar', style: 'cancel' },
         { text: 'Eliminar', style: 'destructive', onPress: () => {
           setSaving(true);
-          deleteExpense(existing.id).then(() => router.back(), err => { setError(err?.message || 'No se pudo eliminar.'); setSaving(false); });
+          deleteExpense(existing.id).then(() => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); setDone('Eliminado'); }, err => { setError(err?.message || 'No se pudo eliminar.'); setSaving(false); });
         } },
       ]);
   };
@@ -242,6 +246,7 @@ export default function ExpenseEditorScreen() {
         </Pressable>
       </View>
     </KeyboardAvoidingView>
+    <DoneOverlay visible={!!done} label={done || ''} onDone={finish} />
   </SafeAreaView>;
 }
 
