@@ -74,7 +74,7 @@ function FullMap({ coordinates, address, onClose }) {
 
 // Vista previa fija dentro del pedido (no roba el scroll). Al tocarla se abre el
 // mapa completo, que sí se puede mover.
-function MapPreview({ address }) {
+function MapPreview({ address, height, flush }) {
   const [result, setResult] = useState(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -88,7 +88,7 @@ function MapPreview({ address }) {
 
   const coordinates = result?.coordinates;
   return <>
-    <Pressable onPress={() => coordinates && setOpen(true)} disabled={!coordinates} style={s.map}
+    <Pressable onPress={() => coordinates && setOpen(true)} disabled={!coordinates} style={[s.map, height && { height }, flush && s.flush]}
       accessibilityRole={coordinates ? 'button' : 'image'}
       accessibilityLabel={coordinates ? `Mapa de entrega: ${address}. Toca para ampliarlo` : `Mapa de entrega: ${address}`}>
       {coordinates ? <>
@@ -109,16 +109,17 @@ function MapPreview({ address }) {
   </>;
 }
 
-export default function DeliveryMap({ address }) {
+export default function DeliveryMap({ address, height, flush = false }) {
   const value = String(address || '').trim();
   if (!value || Number.parseInt(String(Platform.Version), 10) < 17) return null;
-  return <MapPreview key={value} address={value} />;
+  return <MapPreview key={value} address={value} height={height} flush={flush} />;
 }
 
 const s = StyleSheet.create({
   map: { height: 200, borderRadius: 12, overflow: 'hidden', backgroundColor: '#F2F2F2', marginTop: 12, marginBottom: 4 },
   placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
   message: { fontSize: 13, lineHeight: 19, color: '#6E6E73', textAlign: 'center' },
+  flush: { marginTop: 0, marginBottom: 16 },
   expand: { position: 'absolute', right: 10, bottom: 10, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.6)' },
   expandText: { color: '#fff', fontSize: 12, fontWeight: '600' },
   full: { flex: 1, backgroundColor: '#F2F2F2' },

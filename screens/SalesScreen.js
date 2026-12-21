@@ -24,6 +24,8 @@ import * as Haptics from 'expo-haptics';
 import { Funnel, ArrowUp, ArrowDown, Inbox, CookingPot, HandPlatter, SearchX, ChevronRight } from 'lucide-react-native';
 import { ACCENT_BLUE } from '../lib/colors';
 import OrderDetailSheet from '../components/OrderDetailSheet';
+import DriverOrderSheet from '../components/DriverOrderSheet';
+import DriverOrderCard from '../components/DriverOrderCard';
 import DashboardOrderCard from '../components/DashboardOrderCard';
 import OrderStatusSheet from '../components/OrderStatusSheet';
 import { SalesSkeleton } from '../components/Skeleton';
@@ -333,8 +335,9 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
           <View style={styles.sectionRow}>
             <Text style={styles.section}>{section.title}</Text>
             <Text style={styles.sectionSummary}>
-              <Text style={styles.sectionTotal}>{fmtMoney(section.total)}</Text>
-              {driver ? ' · ' : ['ready', 'history'].includes(mode) ? ' vendidos · ' : ' en pedidos · '}{section.data.length} {section.data.length === 1 ? 'pedido' : 'pedidos'}
+              {/* El repartidor no ve montos. */}
+              {!driver && <Text style={styles.sectionTotal}>{fmtMoney(section.total)}</Text>}
+              {driver ? '' : ['ready', 'history'].includes(mode) ? ' vendidos · ' : ' en pedidos · '}{section.data.length} {section.data.length === 1 ? 'pedido' : 'pedidos'}
             </Text>
           </View>
         )}
@@ -349,13 +352,13 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
         scrollEventThrottle={64}
         renderItem={({ item: o }) => (
           <OrderHighlight kind={highlights[o.id]?.kind} at={highlights[o.id]?.at} reduceMotion={reduceMotion} from={newestOnTop(mode) ? 'top' : 'bottom'}>
-          <DashboardOrderCard
+          {driver ? <DriverOrderCard order={o} onPress={() => setSelected(o)} /> : <DashboardOrderCard
             order={o}
             prepMinutes={prepMinutes}
             onOrderUpdated={handleOrderUpdated}
             onEditStatus={() => { Keyboard.dismiss(); setStatusOrder(o); }}
             onPress={() => setSelected(o)}
-          />
+          />}
           </OrderHighlight>
         )}
       />);
@@ -432,7 +435,8 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
       {statusOrder && <OrderStatusSheet key={`${statusOrder.id}:${statusOrder.status}`} order={statusOrder}
         onClose={() => setStatusOrder(null)} onSaved={handleOrderUpdated} />}
 
-      <OrderDetailSheet order={selected} onClose={() => setSelected(null)} onOrderUpdated={handleOrderUpdated} />
+      {driver ? <DriverOrderSheet order={selected} onClose={() => setSelected(null)} onOrderUpdated={handleOrderUpdated} />
+        : <OrderDetailSheet order={selected} onClose={() => setSelected(null)} onOrderUpdated={handleOrderUpdated} />}
     </View>
   );
 }

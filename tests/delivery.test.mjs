@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canDeliver, deliveryPhotoPath, driverDaySummary, driverStep, driverTabOf, isOwnDelivery, visibleToDriver } from '../lib/delivery.js';
+import { amountToCollect, canDeliver, deliveryPhotoPath, driverItems, shortCustomerName, driverDaySummary, driverStep, driverTabOf, isOwnDelivery, visibleToDriver } from '../lib/delivery.js';
 
 test('solo el reparto propio cuenta para el repartidor', () => {
   assert.equal(isOwnDelivery({ delivery_type: 'delivery', delivery_provider: 'own' }), true);
@@ -67,4 +67,16 @@ test('resumen del día del repartidor', () => {
   assert.deepEqual(driverDaySummary(delivered, ready, 'me'),
     { deliveredCount: 3, deliveredTotal: 17000, waiting: 1, onTheWay: 1, avgMinutes: 25 });
   assert.equal(driverDaySummary([], [], 'me').avgMinutes, null);
+});
+
+test('privacidad del repartidor: nombre corto, cobro pendiente y productos sin precio', () => {
+  assert.equal(shortCustomerName('María José González'), 'María G.');
+  assert.equal(shortCustomerName('pedro'), 'pedro');
+  assert.equal(shortCustomerName('  '), 'Cliente');
+  assert.equal(amountToCollect({ total: 12000, payments: [] }), 12000);
+  assert.equal(amountToCollect({ total: 12000, payments: [{ status: 'paid', amount: 12000 }] }), 0);
+  assert.equal(amountToCollect({ total: 12000, payments: [{ status: 'pending', amount: 12000 }, { status: 'paid', amount: 2000 }] }), 10000);
+  const items = driverItems({ order_items: [{ product_name: 'Burger', quantity: 2, unit_price: 5000,
+    order_item_variants: [{ variant_option_name: 'Doble' }], order_item_ingredients: [{ ingredient_name: 'Queso' }] }] });
+  assert.deepEqual(items, [{ key: '0', qty: 2, name: 'Burger', detail: 'Doble · + Queso' }]);
 });
