@@ -48,11 +48,12 @@ import { groupOrdersByMonth } from '../lib/orderGroups';
 import { countActive, emptyStateFor, daySummaryText } from '../lib/emptyStates';
 import { summarizeToday } from '../lib/todaySummary';
 import { isAdminRole } from '../lib/roles';
+import { isOwnDelivery } from '../lib/delivery';
 
 const EMPTY_ICONS = { received: Inbox, preparing: CookingPot, ready: HandPlatter, noResults: SearchX };
 
 // Pedidos agrupados por mes, con el monto vendido en cada grupo.
-export default function SalesScreen({ active, onProfile }) {
+export default function SalesScreen({ active, onProfile, driver = false }) {
   // Pinta caché al instante; el spinner solo aparece en la primera carga.
   const [orders, setOrders] = useState(() => {
     const s = peekMyStore();
@@ -251,10 +252,12 @@ export default function SalesScreen({ active, onProfile }) {
   };
 
   const q = query.trim().toLowerCase();
-  const filteredFor = tab => orders.filter(order => orderMatchesTab(order, tab) && orderMatchesFilter(order, typeFilter) && (!q ||
+  // Modo repartidor: solo los pedidos de reparto propio, sin filtro de tipo.
+  const matchesType = useCallback(order => (driver ? isOwnDelivery(order) : orderMatchesFilter(order, typeFilter)), [driver, typeFilter]);
+  const filteredFor = tab => orders.filter(order => orderMatchesTab(order, tab) && matchesType(order) && (!q ||
     String(order.order_number || '').toLowerCase().includes(q) || (order.customer_name || '').toLowerCase().includes(q)));
   // Número de pedidos activos por columna (pestañas y atajos del estado vacío).
-  const tabCounts = useMemo(() => countActive(orders, order => orderMatchesFilter(order, typeFilter)), [orders, typeFilter]);
+  const tabCounts = useMemo(() => countActive(orders, matchesType), [orders, matchesType]);
   // Resumen del día: solo para administradores.
   const showDaySummary = isAdminRole(peekMyStore()?.staff?.role);
   const daySummary = useMemo(() => {
@@ -348,7 +351,7 @@ export default function SalesScreen({ active, onProfile }) {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title="Pedidos" leading={
+      <ScreenHeader title={driver ? 'Repartos' : 'Pedidos'} leading={driver ? null :
         <Pressable style={styles.searchButton} accessibilityRole="button"
           accessibilityLabel={`Filtrar pedidos: ${filterLabel}`} accessibilityState={{ expanded: filterOpen }}
           onPress={() => { Keyboard.dismiss(); setFilterOpen(true); }}>

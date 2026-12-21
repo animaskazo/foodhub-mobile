@@ -10,9 +10,10 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
   Alert,
+  Switch,
   useWindowDimensions,
 } from 'react-native';
-import { Phone, Mail, MapPin, Info, ChevronRight, Clock3, Wallet, Camera, Store, Users } from 'lucide-react-native';
+import { Phone, Mail, MapPin, Info, ChevronRight, Clock3, Wallet, Camera, Store, Users, Bike } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import UserAvatar from './UserAvatar';
 import { useMyProfile, chooseAvatar, removeAvatar } from '../lib/profile';
@@ -25,6 +26,7 @@ import CashRegister from './CashRegister';
 import StoreOperation from './StoreOperation';
 import TeamSettings from './TeamSettings';
 import { fetchOperation } from '../lib/operation';
+import { setDriverMode, useDriverMode } from '../lib/driverMode';
 import { operationSummary } from '../lib/operationState';
 import { isAdminRole, roleLabel } from '../lib/roles';
 import { useCashRegister } from '../lib/shifts';
@@ -74,6 +76,7 @@ export default function BusinessProfile({ visible, onClose, onLogout, prepTime, 
   const admin = isAdminRole(staff);
   const register = useCashRegister(org.id, visible);
   const profile = useMyProfile();
+  const driverMode = useDriverMode();
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const pickPhoto = async () => {
@@ -171,6 +174,13 @@ export default function BusinessProfile({ visible, onClose, onLogout, prepTime, 
               {admin && <Row Icon={Clock3} title="Tiempo de preparación"
                 accessory={<DeliveryTimeButton value={prepTime} onSave={onSavePrepTime} hideIcon />} />}
             </Section>
+
+            {/* Repartidor propio: entra con una cuenta de vendedor y activa este modo en su teléfono. */}
+            {!admin && <Section title="Reparto" footer="Muestra solo los pedidos de delivery del local y te deja marcarlos entregados con una foto. Se guarda en este teléfono.">
+              <Row Icon={Bike} title="Modo repartidor" accessibilityLabel="Modo repartidor"
+                accessory={<Switch value={driverMode} onValueChange={value => { Haptics.selectionAsync().catch(() => {}); setDriverMode(value); }}
+                  accessibilityLabel="Modo repartidor" />} />
+            </Section>}
 
             {canConfigure && <Section title="Configuración">
               {admin && <Row Icon={Users} title="Equipo" onPress={openTeam} accessibilityLabel="Equipo" />}

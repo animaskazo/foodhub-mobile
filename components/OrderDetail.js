@@ -3,6 +3,7 @@ import OrderStateCard from './OrderStateCard';
 import OrderPaymentCard from './OrderPaymentCard';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import DeliveryMap from './DeliveryMap';
+import { DeliverAction, DeliveryPhoto } from './DeliveryProof';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import Image from './SkeletonImage';
 import React, { useMemo } from 'react';
@@ -76,6 +77,7 @@ export default function OrderDetail({ order, onEditStatus, onOrderUpdated, onEdi
 
   return (
     <View style={styles.container}>
+      <DeliverAction order={order} onOrderUpdated={onOrderUpdated} />
       <OrderStateCard order={order} prepMinutes={peekMyStore()?.org?.prep_time || 0} onEditStatus={onEditStatus} onOrderUpdated={onOrderUpdated} />
       <OrderPaymentCard order={order} onEditPayment={onEditPayment} />
       {/* Qué trae */}
@@ -154,6 +156,7 @@ export default function OrderDetail({ order, onEditStatus, onOrderUpdated, onEdi
               </InfoRow>
             ) : null}
         </OrderInfoCard>
+      <DeliveryPhoto order={order} />
     </View>
   );
 }

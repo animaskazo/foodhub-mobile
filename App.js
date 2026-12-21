@@ -23,6 +23,7 @@ import PlatformScreen from './screens/PlatformScreen';
 import ExpensesScreen from './screens/ExpensesScreen';
 import { checkSuperAdmin, clearSuperAdmin, peekSuperAdmin } from './lib/superAdmin';
 import SalesScreen from './screens/SalesScreen';
+import { useDriverMode } from './lib/driverMode';
 import { LoginSkeleton } from './components/Skeleton';
 
 export default function App() {
@@ -30,6 +31,7 @@ export default function App() {
   const pathname = usePathname();
   const focused = pathname === '/';
   const [session, setSession] = useState(null);
+  const driverMode = useDriverMode();
   const [checking, setChecking] = useState(true);
   const [rememberedAccount, setRememberedAccount] = useState(null);
   const [tab, setTab] = useState(section === 'sales' ? 'sales' : 'dashboard');
@@ -163,7 +165,7 @@ export default function App() {
         <StatusBar style="dark" />
         <SellerLanding focused={focused} landed={sellerLanded} />
         <View style={styles.body}>
-          <SalesScreen active={focused} onProfile={() => setProfileOpen(true)} />
+          <SalesScreen active={focused} driver={driverMode} onProfile={() => setProfileOpen(true)} />
           <TabBar tabs={SELLER_TABS} active="sales" onChange={() => {}} />
         </View>
         <BusinessProfile visible={profileOpen} onClose={() => setProfileOpen(false)} onLogout={handleLogout} />
