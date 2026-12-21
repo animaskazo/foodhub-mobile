@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
 import ScreenHeader from '../components/ScreenHeader';
@@ -12,7 +12,7 @@ import { ACCENT_BLUE } from '../lib/colors';
 import { fmtMoney } from '../lib/store';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { getPlatformOverview, getPlatformTodayOrders } from '../lib/superAdmin';
-import SegmentedControl from '../components/SegmentedControl';
+import { PillTabStrip, usePillPager } from '../components/PillTabs';
 import DashboardOrderCard from '../components/DashboardOrderCard';
 import { OrderCardBone, usePlatformOrderSheet } from '../components/platform/PlatformOrderSheet';
 import { businessStatus, filterBusinesses, filterTodayOrders, lastActivity, summarizePlatform, summarizeTodayOrders } from '../lib/platformData';
@@ -65,6 +65,9 @@ export default function PlatformScreen({ active }) {
   const searchInputRef = useRef(null);
   // Vista: todos los negocios o los pedidos de hoy de toda la plataforma.
   const [view, setView] = useState('businesses');
+  const { width } = useWindowDimensions();
+  // Mismo menú de píldoras y deslizamiento entre vistas que el detalle del negocio y el POS.
+  const pager = usePillPager({ keys: VIEWS.map(item => item.key), active: view, width, onChange: next => { setView(next); setQuery(''); } });
   const [today, setToday] = useState(null);
   const [todayLoading, setTodayLoading] = useState(true);
   const [todayError, setTodayError] = useState('');
@@ -110,18 +113,19 @@ export default function PlatformScreen({ active }) {
   const showOrders = view === 'orders';
 
   return <View style={s.container}>
-    <ScreenHeader title="Negocios" style={s.headerFlat} action={
+    <ScreenHeader title="Negocios" action={
       <SearchButton open={searchOpen} label={showOrders ? 'Buscar pedidos' : 'Buscar negocios'} onPress={() => (searchOpen ? searchInputRef.current?.focus() : setSearchOpen(true))} />
     } />
     {searchOpen && <SearchBar value={query} onChangeText={setQuery} inputRef={searchInputRef} placeholder={showOrders ? 'Negocio, cliente o número' : 'Buscar por nombre o enlace'}
       onCancel={() => { setQuery(''); setSearchOpen(false); }} />}
-    <View style={s.switcher}>
-      <SegmentedControl options={VIEWS} value={view} onChange={next => { setView(next); setQuery(''); }} />
-    </View>
-    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardDismissMode="on-drag"
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
+    <PillTabStrip items={VIEWS} active={view} pager={pager} />
+    <Animated.View style={[s.pager, { opacity: pager.opacity }]}>
+    <Animated.ScrollView {...pager.pagerProps} keyboardShouldPersistTaps="handled">
+      {VIEWS.map(item => <ScrollView key={item.key} style={{ width }} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}
+        keyboardDismissMode="on-drag" accessibilityElementsHidden={view !== item.key} importantForAccessibility={view === item.key ? 'auto' : 'no-hide-descendants'}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
       {error ? <Text style={s.error}>{error}</Text> : null}
-      {showOrders ? <>
+      {item.key === 'orders' ? <>
         {todayError ? <Text style={s.error}>{todayError}</Text> : null}
         {!query ? <KpiRow>
           <Kpi loading={todayBusy} value={todaySummary.count.toLocaleString('es-CL')} label="Pedidos" detail={plural(todaySummary.stores, 'negocio', 'negocios')} />
@@ -161,7 +165,9 @@ export default function PlatformScreen({ active }) {
               : <View style={s.pad}><Empty text={query ? 'Ningún negocio coincide.' : 'Aún no hay negocios registrados.'} /></View>}
       </View>
       </>}
-    </ScrollView>
+      </ScrollView>)}
+    </Animated.ScrollView>
+    </Animated.View>
     {orderSheet.sheet}
   </View>;
 }
@@ -169,8 +175,7 @@ export default function PlatformScreen({ active }) {
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: SCREEN_BACKGROUND },
   content: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: TAB_BAR_CLEARANCE + FLOATING_POS_CLEARANCE + 16 },
-  headerFlat: { borderBottomWidth: 0 },
-  switcher: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 10, backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#D8D8D8' },
+  pager: { flex: 1 },
   error: { color: '#C4161C', fontSize: 14, lineHeight: 19, marginBottom: 10 },
   group: { backgroundColor: '#fff', borderRadius: 20, overflow: 'hidden' },
   pad: { paddingHorizontal: 18, paddingBottom: 14 },

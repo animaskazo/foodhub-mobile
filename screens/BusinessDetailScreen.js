@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
@@ -9,9 +9,7 @@ import TabBar, { FLOATING_POS_CLEARANCE, TAB_BAR_CLEARANCE } from '../components
 import { adminTabs } from '../components/MainTabs';
 import { ACCENT_BLUE } from '../lib/colors';
 import ScreenHeader from '../components/ScreenHeader';
-import { TabPill, centeredTabOffset, pillStyles } from '../components/PillTabs';
-import { useReduceMotion } from '../components/PinPad';
-import { pageAtOffset } from '../lib/posCatalog';
+import { PillTabStrip, usePillPager } from '../components/PillTabs';
 import { Bone } from '../components/Skeleton';
 import DashboardOrderCard from '../components/DashboardOrderCard';
 import { OrderCardBone, usePlatformOrderSheet } from '../components/platform/PlatformOrderSheet';
@@ -67,50 +65,11 @@ export default function BusinessDetailScreen({ id }) {
   const [section, setSection] = useState('summary');
   const orderSheet = usePlatformOrderSheet();
   const { width } = useWindowDimensions();
-  const pagerRef = useRef(null);
   const pageRefs = useRef({});
-  // Mismo menú e interacción que las categorías del POS: la píldora sigue al dedo
-  // (hilo nativo), los saltos lejanos se funden y la activa queda centrada.
-  const tabsRef = useRef(null);
-  const tabLayouts = useRef({});
-  const tabsWidth = useRef(0);
-  const settledPage = useRef(0);
-  const requestedPage = useRef(null);
-  const reduceMotion = useReduceMotion();
-  const [scrollX] = useState(() => new Animated.Value(0));
-  const [pagerOpacity] = useState(() => new Animated.Value(1));
-  const onPagerScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: true }), [scrollX]);
-  const scrollToPage = (index, animated) => pagerRef.current?.scrollTo({ x: index * width, animated });
-
-  // Tocar una píldora lleva a su página; tocar la activa vuelve arriba.
-  const choose = key => {
-    const index = Math.max(SECTIONS.findIndex(item => item.key === key), 0);
-    if (key === section && index === settledPage.current) { pageRefs.current[key]?.scrollTo({ y: 0, animated: true }); return; }
-    requestedPage.current = index;
-    setSection(key);
-    const adjacent = Math.abs(index - settledPage.current) === 1;
-    if (adjacent || index === settledPage.current) { scrollToPage(index, adjacent); return; }
-    // Salto lejano: fundido corto en vez de recorrer todas las secciones.
-    settledPage.current = index;
-    if (reduceMotion) { scrollToPage(index, false); return; }
-    pagerOpacity.stopAnimation();
-    Animated.timing(pagerOpacity, { toValue: 0, duration: 80, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => {
-      scrollToPage(index, false);
-      Animated.timing(pagerOpacity, { toValue: 1, duration: 160, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }).start();
-    });
-  };
-  const onPageSwiped = event => {
-    const index = pageAtOffset(event.nativeEvent.contentOffset.x, width, SECTIONS.length);
-    if (requestedPage.current != null && index !== requestedPage.current) return;
-    requestedPage.current = null;
-    settledPage.current = index;
-    setSection(SECTIONS[index].key);
-  };
-  // La píldora activa siempre visible: centra la tira en ella con cada cambio.
-  useEffect(() => {
-    const target = centeredTabOffset(tabLayouts.current[section], tabsWidth.current);
-    if (target != null) tabsRef.current?.scrollTo({ x: target, animated: true });
-  }, [section]);
+  // Mismo menú e interacción que las categorías del POS (components/PillTabs).
+  const pager = usePillPager({ keys: SECTIONS.map(item => item.key), active: section, onChange: setSection, width });
+  // Tocar la píldora activa vuelve arriba en su página.
+  const choose = key => { if (!pager.select(key)) pageRefs.current[key]?.scrollTo({ y: 0, animated: true }); };
 
   useEffect(() => {
     if (!id) return undefined;
@@ -293,17 +252,9 @@ export default function BusinessDetailScreen({ id }) {
       <ExternalLink size={20} color="#737373" />
     </Pressable> : null} />
     <View style={s.screen}>
-    <ScrollView ref={tabsRef} horizontal showsHorizontalScrollIndicator={false} style={pillStyles.tabsScroll}
-      contentContainerStyle={pillStyles.tabs} accessibilityRole="tablist"
-      onLayout={event => { tabsWidth.current = event.nativeEvent.layout.width; }}>
-      {SECTIONS.map((item, index) => <TabPill key={item.key} id={item.key} name={item.label} index={index}
-        scrollX={scrollX} width={width} selected={section === item.key} onPress={() => choose(item.key)}
-        onMeasure={(key, layout) => { tabLayouts.current[key] = layout; }} />)}
-    </ScrollView>
-    <Animated.View style={[s.pager, { opacity: pagerOpacity }]}>
-    <Animated.ScrollView ref={pagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} directionalLockEnabled
-      decelerationRate="fast" disableIntervalMomentum scrollEventThrottle={16} onScroll={onPagerScroll}
-      onScrollBeginDrag={() => { requestedPage.current = null; }} onMomentumScrollEnd={onPageSwiped} keyboardShouldPersistTaps="handled">
+    <PillTabStrip items={SECTIONS} active={section} pager={{ ...pager, select: choose }} />
+    <Animated.View style={[s.pager, { opacity: pager.opacity }]}>
+    <Animated.ScrollView {...pager.pagerProps} keyboardShouldPersistTaps="handled">
       {SECTIONS.map(item => <ScrollView key={item.key} ref={node => { pageRefs.current[item.key] = node; }} style={{ width }}
         contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets
