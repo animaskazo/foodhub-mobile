@@ -4,10 +4,11 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
-import { Camera, ChevronLeft, ChevronRight, ImagePlus, Sparkles, Trash2 } from 'lucide-react-native';
+import { Camera, ChevronLeft, ChevronRight, ImagePlus, Maximize2, Sparkles, Trash2 } from 'lucide-react-native';
 import Image from '../components/SkeletonImage';
 import ScreenHeader from '../components/ScreenHeader';
 import DoneOverlay from '../components/DoneOverlay';
+import PhotoViewer from '../components/PhotoViewer';
 import SegmentedControl from '../components/SegmentedControl';
 import { Bone } from '../components/Skeleton';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
@@ -55,6 +56,7 @@ export default function ExpenseEditorScreen() {
   const [error, setError] = useState('');
   // Confirmación visual (check sobre el contenido desenfocado) antes de volver a la lista.
   const [done, setDone] = useState(null);
+  const [viewing, setViewing] = useState(false);
   const finish = useCallback(() => router.back(), []);
   const upload = useRef(null);
   const touched = useRef(false);
@@ -157,7 +159,11 @@ export default function ExpenseEditorScreen() {
         {/* Boleta o factura: la foto se guarda con el gasto y la IA completa los datos. */}
         <Section>
           {preview ? <>
-            <Image source={{ uri: preview }} style={s.preview} contentFit="contain" accessibilityLabel="Foto de la boleta" />
+            <Pressable onPress={() => setViewing(true)} accessibilityRole="imagebutton" accessibilityLabel="Foto de la boleta" accessibilityHint="Abre la foto a pantalla completa"
+              style={({ pressed }) => pressed && { opacity: 0.85 }}>
+              <Image source={{ uri: preview }} style={s.preview} contentFit="contain" accessible={false} />
+              <View style={s.expand} pointerEvents="none"><Maximize2 size={16} color="#fff" strokeWidth={2.4} /></View>
+            </Pressable>
             {reading === 'reading' ? <View style={s.status}><ActivityIndicator size="small" color="#111" /><Text style={s.statusText}>Leyendo la boleta…</Text></View>
               : reading === 'done' ? <View style={s.status}><Sparkles size={16} color="#111" /><Text style={s.statusText}>Completamos los datos con la boleta. Revísalos antes de guardar.</Text></View>
                 : reading === 'error' ? <View style={s.status}><Text style={[s.statusText, s.statusError]}>No pudimos leer la boleta. Completa los datos a mano.</Text></View> : null}
@@ -246,6 +252,7 @@ export default function ExpenseEditorScreen() {
         </Pressable>
       </View>
     </KeyboardAvoidingView>
+    {viewing && preview ? <PhotoViewer uri={preview} label="Foto de la boleta" onClose={() => setViewing(false)} /> : null}
     <DoneOverlay visible={!!done} label={done || ''} onDone={finish} />
   </SafeAreaView>;
 }
@@ -260,6 +267,7 @@ const s = StyleSheet.create({
   hintInCard: { fontSize: 14, lineHeight: 20, color: '#6E6E73' },
   card: { backgroundColor: '#fff', borderRadius: 20, padding: 16 },
   preview: { width: '100%', height: 220, borderRadius: 14, backgroundColor: '#F2F2F2' },
+  expand: { position: 'absolute', right: 10, bottom: 10, width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(0, 0, 0, 0.55)', alignItems: 'center', justifyContent: 'center' },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
   statusText: { flex: 1, fontSize: 14, lineHeight: 20, color: '#111' },
   statusError: { color: '#B42318' },
