@@ -25,6 +25,46 @@ function Row({ Icon, children, action, last }) {
   </View>;
 }
 
+// Pago, como un recibo: total, lo ya pagado y, separado por una línea, lo que hay
+// que cobrar en grande. El color se reserva para el estado (cobrar o pagado) y
+// siempre va con texto; sin bloques de color de fondo.
+function PaymentCard({ order, collect }) {
+  const total = Math.round(Number(order.total) || 0);
+  const paid = Math.max(0, total - collect);
+  if (!collect) {
+    return <View style={s.payCard} accessible accessibilityLabel={`Pedido pagado. Total ${fmtMoney(total)}. No hay que cobrar.`}>
+      <View style={s.payRow}>
+        <CircleCheck size={20} color="#1E8E3E" strokeWidth={2.2} />
+        <Text style={s.payPaid}>Pagado</Text>
+        <Text style={s.payAmount}>{fmtMoney(total)}</Text>
+      </View>
+      <Text style={s.payNote}>No tienes que cobrar nada al entregar.</Text>
+    </View>;
+  }
+  return <View style={s.payCard} accessible
+    accessibilityLabel={`Cobrar ${fmtMoney(collect)} al entregar. Total del pedido ${fmtMoney(total)}${paid ? `, ya pagado ${fmtMoney(paid)}` : ''}.`}>
+    <View style={s.payLine}>
+      <Text style={s.payLabel}>Total del pedido</Text>
+      <Text style={s.payValue}>{fmtMoney(total)}</Text>
+    </View>
+    {paid > 0 && <View style={s.payLine}>
+      <Text style={s.payLabel}>Ya pagado</Text>
+      <Text style={s.payValue}>−{fmtMoney(paid)}</Text>
+    </View>}
+    <View style={s.payDivider} />
+    <View style={s.payDue}>
+      <View style={{ flex: 1 }}>
+        <View style={s.payTag}>
+          <Banknote size={14} color="#B25E00" strokeWidth={2.2} />
+          <Text style={s.payTagText}>Por cobrar</Text>
+        </View>
+        <Text style={s.payDueHint}>Recibe el pago antes de marcar entregado.</Text>
+      </View>
+      <Text style={s.payDueAmount}>{fmtMoney(collect)}</Text>
+    </View>
+  </View>;
+}
+
 // Contacto directo con el cliente mientras dura el reparto.
 function ContactButtons({ order }) {
   const phone = String(order.customer_phone || '').trim();
@@ -96,15 +136,7 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
             <ContactButtons order={order} />
           </OrderInfoCard>
 
-          <View style={[s.collect, !collect && s.paid]} accessible
-            accessibilityLabel={`Total del pedido ${fmtMoney(order.total)}. ${collect ? `Cobrar ${fmtMoney(collect)} al entregar` : 'Pagado'}`}>
-            {collect ? <Banknote size={22} color="#8A5300" /> : <CircleCheck size={22} color="#187A3D" />}
-            <View style={{ flex: 1 }}>
-              <Text style={[s.collectLabel, !collect && { color: '#187A3D' }]}>{collect ? 'Cobrar al entregar' : 'Pagado'}</Text>
-              <Text style={s.collectValue}>{fmtMoney(collect || order.total)}</Text>
-            </View>
-            {collect && collect !== Math.round(Number(order.total) || 0) ? <Text style={s.totalNote}>Total {fmtMoney(order.total)}</Text> : null}
-          </View>
+          <PaymentCard order={order} collect={collect} />
 
           <OrderInfoCard title={`Productos · ${count}`}>
             {items.map((item, index) => <View key={item.key} style={[s.item, index < items.length - 1 && s.divider]}>
@@ -138,11 +170,20 @@ const s = StyleSheet.create({
   contact: { flexDirection: 'row', gap: 10, marginTop: 12 },
   contactButton: { flex: 1, minHeight: 48, borderRadius: 14, backgroundColor: SCREEN_BACKGROUND, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   contactText: { fontSize: 15, fontWeight: '600', color: '#111' },
-  collect: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 12, backgroundColor: '#FFF4E0', marginBottom: 16 },
-  collectLabel: { fontSize: 13, fontWeight: '600', color: '#8A5300' },
-  paid: { backgroundColor: '#E8F5EC' },
-  totalNote: { fontSize: 13, color: '#6E6E73' },
-  collectValue: { fontSize: 24, fontWeight: '700', color: '#000', fontVariant: ['tabular-nums'] },
+  payCard: { padding: 16, borderRadius: 12, backgroundColor: '#fff', marginBottom: 16 },
+  payRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  payPaid: { flex: 1, fontSize: 17, fontWeight: '600', color: '#187A3D', letterSpacing: -0.3 },
+  payAmount: { fontSize: 17, fontWeight: '600', color: '#000', fontVariant: ['tabular-nums'] },
+  payNote: { fontSize: 13, color: '#6E6E73', marginTop: 4, marginLeft: 28 },
+  payLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingVertical: 3 },
+  payLabel: { fontSize: 15, color: '#6E6E73' },
+  payValue: { fontSize: 15, color: '#3A3A3C', fontVariant: ['tabular-nums'] },
+  payDivider: { height: StyleSheet.hairlineWidth, backgroundColor: '#E5E5EA', marginVertical: 12 },
+  payDue: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  payTag: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  payTagText: { fontSize: 15, fontWeight: '700', color: '#B25E00', letterSpacing: -0.2 },
+  payDueHint: { fontSize: 12, lineHeight: 16, color: '#8E8E93', marginTop: 3 },
+  payDueAmount: { fontSize: 30, lineHeight: 34, fontWeight: '700', color: '#000', letterSpacing: -0.8, fontVariant: ['tabular-nums'] },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   qty: { minWidth: 30, height: 30, borderRadius: 9, paddingHorizontal: 6, backgroundColor: SCREEN_BACKGROUND, alignItems: 'center', justifyContent: 'center' },
   qtyText: { fontSize: 14, fontWeight: '800', color: '#3A3A3C' },

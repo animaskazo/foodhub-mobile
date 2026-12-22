@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Banknote, Bike, ChevronRight, MapPin } from 'lucide-react-native';
+import { Banknote, Bike, ChevronRight, CircleCheck, MapPin } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { fmtMoney } from '../lib/store';
 import { ACCENT_BLUE } from '../lib/colors';
@@ -82,10 +82,14 @@ export default function DriverOrderCard({ order, driverId, onPress, onOrderUpdat
           <Text style={s.meta} numberOfLines={1}>
             {count} {count === 1 ? 'producto' : 'productos'} · <Text style={s.total}>{fmtMoney(order.total)}</Text>
           </Text>
-          {collect > 0 ? <View style={s.collect}>
-            <Banknote size={14} color="#8A5300" strokeWidth={2.2} />
+          {/* Estado del pago como texto con ícono, sin cajita de color. */}
+          {collect > 0 ? <View style={s.payState}>
+            <Banknote size={15} color="#B25E00" strokeWidth={2.2} />
             <Text style={s.collectText}>Cobrar {fmtMoney(collect)}</Text>
-          </View> : <Text style={s.paid}>Pagado</Text>}
+          </View> : <View style={s.payState}>
+            <CircleCheck size={15} color="#1E8E3E" strokeWidth={2.2} />
+            <Text style={s.paid}>Pagado</Text>
+          </View>}
         </View>
       </>}
     </Pressable>
@@ -115,9 +119,9 @@ const s = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E5E5EA' },
   meta: { flex: 1, fontSize: 14, color: '#6E6E73' },
   total: { fontWeight: '700', color: '#000', fontVariant: ['tabular-nums'] },
-  collect: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: '#FFF4E0' },
-  collectText: { fontSize: 13, fontWeight: '700', color: '#8A5300', fontVariant: ['tabular-nums'] },
-  paid: { fontSize: 13, fontWeight: '600', color: '#187A3D' },
+  payState: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  collectText: { fontSize: 14, fontWeight: '700', color: '#B25E00', fontVariant: ['tabular-nums'] },
+  paid: { fontSize: 14, fontWeight: '600', color: '#187A3D' },
   take: { minHeight: 50, marginHorizontal: 12, marginBottom: 12, borderRadius: 14, backgroundColor: '#000',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   takeText: { color: '#fff', fontSize: 16, fontWeight: '600', letterSpacing: -0.3 },
