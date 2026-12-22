@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Linking from 'expo-linking';
-import { Banknote, CircleCheck, Package, Wallet, Info, MapPin, Phone, User, Maximize2 } from 'lucide-react-native';
+import { Banknote, CircleCheck, Navigation, Package, Wallet, Info, MapPin, Phone, User, Maximize2 } from 'lucide-react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ScreenHeader from './ScreenHeader';
@@ -75,9 +75,10 @@ function PaymentCard({ order, collect, onRegister }) {
 }
 
 // Contacto directo con el cliente mientras dura el reparto.
-function ContactButtons({ order }) {
+// CTA: escribir por WhatsApp (verde de WhatsApp, para no competir con la acción de
+// entrega de abajo). Secundario: ver la ubicación en el mapa. Llamar, como ícono.
+function ContactButtons({ order, onShowMap }) {
   const phone = String(order.customer_phone || '').trim();
-  if (!phone) return null;
   const digits = phone.replace(/[^\d+]/g, '');
   const store = peekMyStore()?.org?.name || 'el local';
   const call = () => Linking.openURL(`tel:${digits}`).catch(() => Alert.alert('No se pudo llamar', 'Inténtalo de nuevo.'));
@@ -86,15 +87,21 @@ function ContactButtons({ order }) {
     if (!url) { Alert.alert('Teléfono no válido', 'El teléfono del cliente no tiene un formato válido.'); return; }
     Linking.openURL(url).catch(() => Alert.alert('No se pudo abrir WhatsApp', 'Revisa que WhatsApp esté instalado.'));
   };
-  return <View style={s.contact}>
-    <Pressable onPress={call} accessibilityRole="button" accessibilityLabel="Llamar al cliente"
-      style={({ pressed }) => [s.contactButton, pressed && { opacity: 0.6 }]}>
-      <Phone size={18} color="#111" /><Text style={s.contactText}>Llamar</Text>
-    </Pressable>
-    <Pressable onPress={chat} accessibilityRole="button" accessibilityLabel="Escribir al cliente por WhatsApp"
-      style={({ pressed }) => [s.contactButton, pressed && { opacity: 0.6 }]}>
-      <WhatsAppIcon size={18} /><Text style={s.contactText}>WhatsApp</Text>
-    </Pressable>
+  return <View style={s.actions}>
+    {phone ? <Pressable onPress={chat} accessibilityRole="button" accessibilityLabel="Enviar WhatsApp al cliente"
+      style={({ pressed }) => [s.whatsapp, pressed && { opacity: 0.8 }]}>
+      <WhatsAppIcon size={20} color="#fff" /><Text style={s.whatsappText}>Enviar WhatsApp</Text>
+    </Pressable> : null}
+    <View style={s.secondaryRow}>
+      {onShowMap ? <Pressable onPress={onShowMap} accessibilityRole="button" accessibilityLabel="Ver ubicación en el mapa"
+        style={({ pressed }) => [s.secondaryButton, pressed && { opacity: 0.6 }]}>
+        <Navigation size={18} color="#111" strokeWidth={2.2} /><Text style={s.secondaryText}>Ver ubicación</Text>
+      </Pressable> : null}
+      {phone ? <Pressable onPress={call} accessibilityRole="button" accessibilityLabel="Llamar al cliente"
+        style={({ pressed }) => [s.callButton, pressed && { opacity: 0.6 }]}>
+        <Phone size={20} color="#111" strokeWidth={2.2} />
+      </Pressable> : null}
+    </View>
   </View>;
 }
 
@@ -106,6 +113,11 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
   const insets = useSafeAreaInsets();
   const [photoOpen, setPhotoOpen] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const showMap = () => {
+    if (Platform.OS === 'ios') { setMapOpen(true); return; }
+    Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(String(order?.delivery_address || ''))}`).catch(() => {});
+  };
   if (!order) return null;
   const delivered = order.status === 'delivered';
   const items = driverItems(order);
@@ -142,7 +154,7 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
           </OrderInfoCard>
           {photoOpen && <PhotoViewer uri={order.delivery_photo_url} label="Foto de la entrega" onClose={() => setPhotoOpen(false)} />}
         </> : <>
-          {address ? <DeliveryMap address={address} height={260} flush /> : null}
+          {address ? <DeliveryMap address={address} height={260} flush open={mapOpen} onOpenChange={setMapOpen} /> : null}
 
           <OrderInfoCard title="Cliente">
             <Row Icon={User}><Text style={s.primary}>{String(order.customer_name || '').trim() || 'Cliente'}</Text></Row>
@@ -154,7 +166,7 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
               <Text style={s.caption}>Referencia</Text>
               <Text style={s.primary}>{order.delivery_notes}</Text>
             </Row> : null}
-            <ContactButtons order={order} />
+            <ContactButtons order={order} onShowMap={address ? showMap : null} />
           </OrderInfoCard>
 
           <PaymentCard order={order} collect={collect} onRegister={onOrderUpdated ? () => setPaying(true) : null} />
@@ -189,6 +201,13 @@ const s = StyleSheet.create({
   primary: { fontSize: 16, lineHeight: 21, fontWeight: '600', color: '#000' },
   secondary: { fontSize: 13, lineHeight: 18, color: '#6E6E73', marginTop: 2 },
   caption: { fontSize: 12, color: '#8E8E93', fontWeight: '600', marginBottom: 2 },
+  actions: { gap: 10, marginTop: 14 },
+  whatsapp: { minHeight: 52, borderRadius: 14, backgroundColor: '#128C7E', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  whatsappText: { color: '#fff', fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
+  secondaryRow: { flexDirection: 'row', gap: 10 },
+  secondaryButton: { flex: 1, minHeight: 48, borderRadius: 14, backgroundColor: SCREEN_BACKGROUND, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  secondaryText: { fontSize: 16, fontWeight: '600', color: '#111', letterSpacing: -0.3 },
+  callButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: SCREEN_BACKGROUND, alignItems: 'center', justifyContent: 'center' },
   contact: { flexDirection: 'row', gap: 10, marginTop: 12 },
   contactButton: { flex: 1, minHeight: 48, borderRadius: 14, backgroundColor: SCREEN_BACKGROUND, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   contactText: { fontSize: 15, fontWeight: '600', color: '#111' },
