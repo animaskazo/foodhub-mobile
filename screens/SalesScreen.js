@@ -28,7 +28,7 @@ import DriverOrderSheet from '../components/DriverOrderSheet';
 import DriverOrderCard from '../components/DriverOrderCard';
 import DashboardOrderCard from '../components/DashboardOrderCard';
 import OrderStatusSheet from '../components/OrderStatusSheet';
-import { SalesSkeleton } from '../components/Skeleton';
+import { DriverSalesSkeleton, SalesSkeleton } from '../components/Skeleton';
 import { TAB_BAR_CLEARANCE } from '../components/TabBar';
 import {
   getMyStore,
@@ -372,12 +372,12 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
   };
 
   if (loading) {
-    return <SalesSkeleton />;
+    return driver ? <DriverSalesSkeleton /> : <SalesSkeleton />;
   }
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title={driver ? 'Repartos' : 'Pedidos'} leading={driver ? null :
+      <ScreenHeader title={driver ? 'Delivery' : 'Pedidos'} leading={driver ? null :
         <Pressable style={styles.searchButton} accessibilityRole="button"
           accessibilityLabel={`Filtrar pedidos: ${filterLabel}`} accessibilityState={{ expanded: filterOpen }}
           onPress={() => { Keyboard.dismiss(); setFilterOpen(true); }}>

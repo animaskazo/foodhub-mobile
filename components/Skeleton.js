@@ -117,6 +117,24 @@ export function SalesSkeleton() {
   </View>;
 }
 
+// Delivery (repartidor): mismas pestañas Listos / Entregados y tarjetas con la forma
+// de las reales (estado, dirección, cliente y pago, con el botón Tomar a la derecha).
+export function DriverSalesSkeleton() {
+  return <View style={s.page} accessibilityLabel="Cargando pedidos de delivery" accessibilityState={{ busy: true }}>
+    <ScreenHeader title="Delivery" />
+    <View style={s.orderTabs}>{['Listos', 'Entregados'].map(label => <Text key={label} style={s.tabLabel}>{label}</Text>)}</View>
+    <ScrollView scrollEnabled={false} showsVerticalScrollIndicator={false} contentContainerStyle={s.content}>
+      <SkeletonLines widths={['30%']} height={14} style={{ marginBottom: 14 }} />
+      {[0, 1, 2, 3].map(index => <SkeletonSurface key={index} style={s.driverCard}>
+        <View style={{ flex: 1 }}>
+          <SkeletonLines widths={['32%', '82%', '46%', '38%']} height={12} gap={9} />
+        </View>
+        <Bone width={76} height={36} radius={18} />
+      </SkeletonSurface>)}
+    </ScrollView>
+  </View>;
+}
+
 function SellCard() {
   return <View style={s.sellCard}><View style={{ flex: 1 }}><Bone radius={0} style={StyleSheet.absoluteFill} /></View>
     <SkeletonLines widths={['76%', '42%']} height={11} style={{ padding: 12 }} />
@@ -167,6 +185,7 @@ const s = StyleSheet.create({
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   orderActions: { position: 'absolute', bottom: 16, right: 16, left: 16, alignItems: 'flex-end' },
   orderCard: { height: 218, marginBottom: 16 },
+  driverCard: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8, paddingVertical: 14 },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   orderTabs: { flexDirection: 'row', height: 40, margin: 16, marginTop: 16, marginBottom: 0, paddingHorizontal: 4, gap: 12, borderRadius: 20, backgroundColor: '#E3E3DF', alignItems: 'center' },
   tabLabel: { flex: 1, fontSize: 12, lineHeight: 15, fontWeight: '600', color: '#000', textAlign: 'center' },

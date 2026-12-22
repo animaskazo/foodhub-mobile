@@ -13,7 +13,7 @@ export const MAIN_TABS = [
 // Repartidor: su resumen del día y los repartos. Sin POS.
 export const DRIVER_TABS = [
   { id: 'home', label: 'Resumen', Icon: LayoutDashboard },
-  { id: 'deliveries', label: 'Repartos', Icon: Bike },
+  { id: 'deliveries', label: 'Delivery', Icon: Bike },
 ];
 
 export const SELLER_TABS = [
