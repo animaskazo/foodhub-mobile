@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Bike, ChevronRight, PackageCheck } from 'lucide-react-native';
+import { Bike, PackageCheck } from 'lucide-react-native';
 import ScreenHeader from '../components/ScreenHeader';
 import UserAvatar from '../components/UserAvatar';
 import { TAB_BAR_CLEARANCE } from '../components/TabBar';
@@ -8,11 +8,11 @@ import { useMyProfile } from '../lib/profile';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { fmtMoney, getOrderById, peekMyStore } from '../lib/store';
 import DriverOrderSheet from '../components/DriverOrderSheet';
+import { DeliveredRow } from '../components/DriverOrderCard';
 import { driverDaySummary } from '../lib/delivery';
 import { getDriverDay, peekDriverDay } from '../lib/driverMode';
 import { useOrdersRealtime } from '../lib/useOrdersRealtime';
 
-const time = iso => new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
 const todayLabel = () => {
   const text = new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -88,21 +88,8 @@ export default function DriverHomeScreen({ active, onProfile, onOpenDeliveries }
         {summary.deliveredCount === 0 ? <View style={s.empty}>
           <PackageCheck size={32} color="#A1A1A6" strokeWidth={1.75} />
           <Text style={s.emptyText}>Aún no entregas pedidos hoy. Cuando marques uno como entregado, aparece aquí.</Text>
-        </View> : <View style={s.group}>
-          {day.delivered.map((order, index) => <Pressable key={order.id} onPress={() => openOrder(order.id)} accessibilityRole="button" accessibilityHint="Abre el detalle"
-            accessibilityLabel={`Pedido ${order.order_number}, ${order.customer_name || 'cliente'}, ${order.delivery_address || ''}, ${fmtMoney(order.total)}, entregado a las ${time(order.delivered_at)}`}
-            style={({ pressed }) => [s.row, pressed && s.rowPressed]}>
-            <View style={[s.rowBody, index < day.delivered.length - 1 && s.divider]}>
-              <View style={{ flex: 1 }}>
-                {/* Resumen de la entrega: cliente, dirección y total. */}
-                <Text style={s.rowTitle} numberOfLines={1}>{String(order.customer_name || '').trim() || order.order_number}</Text>
-                <Text style={s.rowSub} numberOfLines={1}>{[order.delivery_address, fmtMoney(order.total)].filter(Boolean).join(' · ')}</Text>
-              </View>
-              <Text style={s.rowTime}>{time(order.delivered_at)}</Text>
-              {opening === order.id ? <ActivityIndicator size="small" color="#8E8E93" /> : <ChevronRight size={16} color="#C4C4C7" />}
-            </View>
-          </Pressable>)}
-        </View>}
+        </View> : day.delivered.map(order => <DeliveredRow key={order.id} order={order}
+          loading={opening === order.id} onPress={() => openOrder(order.id)} />)}
       </>}
     </ScrollView>
     {selected && <DriverOrderSheet order={selected} onClose={() => setSelected(null)} onOrderUpdated={updateSelected} />}
@@ -127,14 +114,6 @@ const s = StyleSheet.create({
   ctaText: { color: '#fff', fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
   error: { fontSize: 13, color: '#B42318', textAlign: 'center', marginTop: 12 },
   sectionTitle: { color: '#6E6E73', fontSize: 13, fontWeight: '600', letterSpacing: 0.2, textTransform: 'uppercase', marginTop: 28, marginBottom: 8, marginHorizontal: 16 },
-  group: { backgroundColor: '#fff', borderRadius: 18, overflow: 'hidden' },
-  row: { paddingLeft: 16, backgroundColor: '#fff' },
-  rowPressed: { backgroundColor: '#EDEDEA' },
-  rowBody: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 12, paddingVertical: 8 },
-  divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E2E2DE' },
-  rowTitle: { fontSize: 16, fontWeight: '600', color: '#111' },
-  rowSub: { fontSize: 13, color: '#6E6E73', marginTop: 2 },
-  rowTime: { fontSize: 15, color: '#8E8E93', fontVariant: ['tabular-nums'] },
   empty: { alignItems: 'center', gap: 10, paddingVertical: 28, paddingHorizontal: 24, backgroundColor: '#fff', borderRadius: 18 },
   emptyText: { fontSize: 14, lineHeight: 20, color: '#6E6E73', textAlign: 'center' },
 });

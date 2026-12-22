@@ -29,7 +29,8 @@ const TONES = {
 // afecta: "Tomar pedido" sin abrir el detalle. Al tocar, la tarjeta se hunde un
 // poco al instante (respuesta en el press-in) y vuelve con un resorte sin rebote.
 // Entregado: fila simple (cliente, dirección, hora y total) que abre el detalle.
-function DeliveredRow({ order, onPress }) {
+// La misma fila en Repartos → Entregados y en Resumen → Entregados hoy.
+export function DeliveredRow({ order, onPress, loading = false }) {
   const name = String(order.customer_name || '').trim() || order.order_number;
   const address = String(order.delivery_address || '').trim();
   const pending = amountToCollect(order) > 0;
@@ -45,7 +46,7 @@ function DeliveredRow({ order, onPress }) {
       <Text style={s.rowTime}>{time(order.delivered_at || order.created_at)}</Text>
       <Text style={[s.rowTotal, pending && { color: '#B25E00' }]}>{pending ? 'Pendiente' : fmtMoney(order.total)}</Text>
     </View>
-    <ChevronRight size={16} color="#C4C4C7" strokeWidth={2.4} />
+    {loading ? <ActivityIndicator size="small" color="#8E8E93" /> : <ChevronRight size={16} color="#C4C4C7" strokeWidth={2.4} />}
   </Pressable>;
 }
 
