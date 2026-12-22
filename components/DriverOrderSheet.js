@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Linking from 'expo-linking';
-import { Banknote, CircleCheck, Wallet, Info, MapPin, Phone, User, Maximize2 } from 'lucide-react-native';
+import { Banknote, CircleCheck, Package, Wallet, Info, MapPin, Phone, User, Maximize2 } from 'lucide-react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ScreenHeader from './ScreenHeader';
@@ -58,9 +58,9 @@ function PaymentCard({ order, collect, onRegister }) {
       <View style={{ flex: 1 }}>
         <View style={s.payTag}>
           <Banknote size={14} color="#B25E00" strokeWidth={2.2} />
-          <Text style={s.payTagText}>Por cobrar</Text>
+          <Text style={s.payTagText}>{order.status === 'delivered' ? 'Pago pendiente' : 'Por cobrar'}</Text>
         </View>
-        <Text style={s.payDueHint}>Recibe el pago antes de marcar entregado.</Text>
+        <Text style={s.payDueHint}>{order.status === 'delivered' ? 'Entregado sin pago registrado. Regístralo si ya lo cobraste.' : 'Recibe el pago antes de marcar entregado.'}</Text>
       </View>
       <Text style={s.payDueAmount}>{fmtMoney(collect)}</Text>
     </View>
@@ -101,7 +101,7 @@ function ContactButtons({ order }) {
 // Detalle del pedido para el repartidor: el mapa primero; el cliente (nombre,
 // teléfono, dirección y referencias) con llamada y WhatsApp; el total del pedido y,
 // si falta pagar, cuánto cobrar. Entregado el pedido, ya no ve los datos del
-// cliente: solo la hora y la foto.
+// cliente detallado: un resumen (cliente, dirección, productos, total y pago) y la foto.
 export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
   const insets = useSafeAreaInsets();
   const [photoOpen, setPhotoOpen] = useState(false);
@@ -121,8 +121,19 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
       <ScreenHeader title={order.order_number || 'Pedido'} subtitle={status} onClose={onClose} />
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         {delivered ? <>
+          {/* Entregado: resumen del pedido (sin mapa ni contacto) y la foto. */}
+          <OrderInfoCard title="Resumen">
+            <Row Icon={User}><Text style={s.primary}>{String(order.customer_name || '').trim() || 'Cliente'}</Text></Row>
+            <Row Icon={MapPin}><Text style={s.primary}>{address || 'Dirección no especificada'}</Text></Row>
+            <Row Icon={Package} last>
+              <Text style={s.primary}>{count} {count === 1 ? 'producto' : 'productos'} · {fmtMoney(order.total)}</Text>
+              <Text style={s.secondary}>{items.map(item => `${item.qty} × ${item.name}`).join(', ')}</Text>
+            </Row>
+          </OrderInfoCard>
+          <PaymentCard order={order} collect={collect} onRegister={onOrderUpdated ? () => setPaying(true) : null} />
+          {paying && <OrderPaymentSheet key={order.id} order={order} onClose={() => setPaying(false)} onSaved={onOrderUpdated} />}
           <OrderInfoCard title="Entrega">
-            <Text style={s.secondary}>{status}. Los datos del cliente ya no se muestran.</Text>
+            <Text style={s.secondary}>{status}{order.picked_up_at ? ` · tomado a las ${time(order.picked_up_at)}` : ''}</Text>
             {order.delivery_photo_url ? <Pressable onPress={() => setPhotoOpen(true)} style={s.photoWrap}
               accessibilityRole="imagebutton" accessibilityLabel="Foto de la entrega. Toca para verla en pantalla completa">
               <Image source={{ uri: order.delivery_photo_url }} style={s.photo} contentFit="cover" transition={150} />

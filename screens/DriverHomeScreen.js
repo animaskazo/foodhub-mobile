@@ -78,13 +78,13 @@ export default function DriverHomeScreen({ active, onProfile, onOpenDeliveries }
           <Text style={s.emptyText}>Aún no entregas pedidos hoy. Cuando marques uno como entregado, aparece aquí.</Text>
         </View> : <View style={s.group}>
           {day.delivered.map((order, index) => <Pressable key={order.id} onPress={onOpenDeliveries} accessibilityRole="button"
-            accessibilityLabel={`Pedido ${order.order_number}, entregado a las ${time(order.delivered_at)}`}
+            accessibilityLabel={`Pedido ${order.order_number}, ${order.customer_name || 'cliente'}, ${order.delivery_address || ''}, ${fmtMoney(order.total)}, entregado a las ${time(order.delivered_at)}`}
             style={({ pressed }) => [s.row, pressed && s.rowPressed]}>
             <View style={[s.rowBody, index < day.delivered.length - 1 && s.divider]}>
               <View style={{ flex: 1 }}>
-                {/* Entregado: sin datos del cliente, como en las apps de reparto. */}
-                <Text style={s.rowTitle} numberOfLines={1}>{order.order_number}</Text>
-                {order.picked_up_at ? <Text style={s.rowSub}>Tomado {time(order.picked_up_at)}</Text> : null}
+                {/* Resumen de la entrega: cliente, dirección y total. */}
+                <Text style={s.rowTitle} numberOfLines={1}>{String(order.customer_name || '').trim() || order.order_number}</Text>
+                <Text style={s.rowSub} numberOfLines={1}>{[order.delivery_address, fmtMoney(order.total)].filter(Boolean).join(' · ')}</Text>
               </View>
               <Text style={s.rowTime}>{time(order.delivered_at)}</Text>
               <ChevronRight size={16} color="#C4C4C7" />

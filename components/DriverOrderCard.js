@@ -23,7 +23,7 @@ const TONES = {
   done: { dot: '#1E8E3E', text: '#187A3D' },
 };
 
-// Tarjeta del repartidor (lista Listos / Entregados).
+// Tarjeta del repartidor (lista Listos / Entregados). Entregado, queda resumida.
 // Jerarquía: estado y espera → a dónde va (dirección, lo más grande) → para quién →
 // qué lleva y cuánto. La acción principal vive en la misma tarjeta, junto a lo que
 // afecta: "Tomar pedido" sin abrir el detalle. Al tocar, la tarjeta se hunde un
@@ -38,7 +38,7 @@ export default function DriverOrderCard({ order, driverId, onPress, onOrderUpdat
   const name = String(order.customer_name || '').trim() || 'Cliente';
   const address = String(order.delivery_address || '').trim();
   const count = driverItems(order).reduce((sum, item) => sum + item.qty, 0);
-  const collect = delivered ? 0 : amountToCollect(order);
+  const collect = amountToCollect(order);
   const canTake = !delivered && !order.driver_id && !!onOrderUpdated;
 
   const press = to => {
@@ -57,8 +57,7 @@ export default function DriverOrderCard({ order, driverId, onPress, onOrderUpdat
     } finally { setTaking(false); }
   };
 
-  const label = delivered ? `Pedido ${order.order_number}, ${state.label}`
-    : `${state.label}. ${address || 'Sin dirección'}. ${name}. ${count} ${count === 1 ? 'producto' : 'productos'}, total ${fmtMoney(order.total)}${collect ? `, cobrar ${fmtMoney(collect)} al entregar` : ', pagado'}`;
+  const label = `${state.label}. ${address || 'Sin dirección'}. ${name}. ${count} ${count === 1 ? 'producto' : 'productos'}, total ${fmtMoney(order.total)}${collect ? (delivered ? `, pago pendiente ${fmtMoney(collect)}` : `, cobrar ${fmtMoney(collect)} al entregar`) : ', pagado'}`;
 
   return <Animated.View style={[s.card, { transform: [{ scale }] }]}>
     <Pressable onPress={onPress} onPressIn={() => press(0.98)} onPressOut={() => press(1)}
@@ -71,10 +70,11 @@ export default function DriverOrderCard({ order, driverId, onPress, onOrderUpdat
         <ChevronRight size={16} color="#C4C4C7" strokeWidth={2.4} />
       </View>
 
-      {!delivered && <>
+      {/* Entregado: la misma tarjeta, resumida (dirección en una línea, sin acción). */}
+      {<>
         <View style={s.where}>
-          <MapPin size={18} color="#111" strokeWidth={2.2} style={s.pin} />
-          <Text style={s.address} numberOfLines={2}>{address || 'Dirección no especificada'}</Text>
+          <MapPin size={delivered ? 15 : 18} color={delivered ? '#6E6E73' : '#111'} strokeWidth={2.2} style={s.pin} />
+          <Text style={[s.address, delivered && s.addressDone]} numberOfLines={delivered ? 1 : 2}>{address || 'Dirección no especificada'}</Text>
         </View>
         <Text style={s.name} numberOfLines={1}>{name}</Text>
 
@@ -85,7 +85,7 @@ export default function DriverOrderCard({ order, driverId, onPress, onOrderUpdat
           {/* Estado del pago como texto con ícono, sin cajita de color. */}
           {collect > 0 ? <View style={s.payState}>
             <Banknote size={15} color="#B25E00" strokeWidth={2.2} />
-            <Text style={s.collectText}>Cobrar {fmtMoney(collect)}</Text>
+            <Text style={s.collectText}>{delivered ? 'Pago pendiente' : 'Cobrar'} {fmtMoney(collect)}</Text>
           </View> : <View style={s.payState}>
             <CircleCheck size={15} color="#1E8E3E" strokeWidth={2.2} />
             <Text style={s.paid}>Pagado</Text>
@@ -113,6 +113,7 @@ const s = StyleSheet.create({
   number: { fontSize: 13, color: '#8E8E93', fontVariant: ['tabular-nums'], maxWidth: '45%' },
   where: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 12 },
   pin: { marginTop: 2 },
+  addressDone: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: '#3A3A3C', letterSpacing: -0.2 },
   address: { flex: 1, fontSize: 19, lineHeight: 24, fontWeight: '700', color: '#000', letterSpacing: -0.45 },
   name: { fontSize: 15, lineHeight: 20, color: '#3A3A3C', marginTop: 4, marginLeft: 26 },
   footer: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, paddingTop: 12,
