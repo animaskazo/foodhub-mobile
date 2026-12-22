@@ -147,6 +147,8 @@ const s = StyleSheet.create({
   expand: { position: 'absolute', right: 10, bottom: 10, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.6)' },
   expandText: { color: '#fff', fontSize: 12, fontWeight: '600' },
   full: { flex: 1, backgroundColor: '#F2F2F2' },
+  locating: { alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
+  goInline: { paddingHorizontal: 24, marginTop: 8 },
   topBar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' },
   round: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center',
     shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
@@ -159,3 +161,39 @@ const s = StyleSheet.create({
   go: { minHeight: 52, borderRadius: 16, backgroundColor: '#000', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   goText: { color: '#fff', fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
 });
+
+// Mapa a pantalla completa sin vista previa (p. ej. "Ver ubicación" de un pedido
+// entregado): ubica la dirección y abre el mismo mapa con la ruta, dentro de la app.
+export function DeliveryMapScreen({ address, onClose }) {
+  const insets = useSafeAreaInsets();
+  const value = String(address || '').trim();
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    let mounted = true;
+    geocodeAsync(value).then(locations => {
+      const location = locations.find(point => Number.isFinite(point.latitude) && Number.isFinite(point.longitude));
+      if (mounted) setResult(location ? { coordinates: { latitude: location.latitude, longitude: location.longitude } } : { error: true });
+    }).catch(() => { if (mounted) setResult({ error: true }); });
+    return () => { mounted = false; };
+  }, [value]);
+  if (result?.coordinates) return <FullMap coordinates={result.coordinates} address={value} onClose={onClose} />;
+  return <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose} statusBarTranslucent>
+    <View style={[s.full, s.locating]}>
+      <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Cerrar mapa" hitSlop={8}
+        style={({ pressed }) => [s.round, { position: 'absolute', top: insets.top + 8, left: 16 }, pressed && { opacity: 0.7 }]}>
+        <X size={20} color="#111" strokeWidth={2.4} />
+      </Pressable>
+      {result?.error ? <>
+        <MapPin size={28} color="#6E6E73" />
+        <Text style={s.message}>No pudimos ubicar esta dirección en el mapa.</Text>
+        <Pressable onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(value)}`).catch(() => {})}
+          accessibilityRole="button" style={({ pressed }) => [s.go, s.goInline, pressed && { opacity: 0.8 }]}>
+          <Text style={s.goText}>Buscar en Google Maps</Text>
+        </Pressable>
+      </> : <>
+        <ActivityIndicator color="#6E6E73" />
+        <Text style={s.message} accessibilityLiveRegion="polite">Ubicando dirección…</Text>
+      </>}
+    </View>
+  </Modal>;
+}

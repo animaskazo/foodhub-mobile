@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Linking from 'expo-linking';
 import { Banknote, CircleCheck, Navigation, Package, Wallet, Info, MapPin, Phone, User, Maximize2 } from 'lucide-react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ScreenHeader from './ScreenHeader';
-import DeliveryMap from './DeliveryMap';
+import DeliveryMap, { DeliveryMapScreen } from './DeliveryMap';
 import OrderInfoCard from './OrderInfoCard';
 import WhatsAppIcon from './WhatsAppIcon';
 import PhotoViewer from './PhotoViewer';
@@ -75,8 +75,8 @@ function PaymentCard({ order, collect, onRegister }) {
 }
 
 // Pedido entregado: CTA para escribir al cliente por WhatsApp (verde de WhatsApp) y,
-// como secundario, ver la ubicación en la app de mapas.
-function DeliveredActions({ order }) {
+// como secundario, ver la ubicación en el mapa de la app (con la ruta).
+function DeliveredActions({ order, onShowMap }) {
   const phone = String(order.customer_phone || '').trim();
   const address = String(order.delivery_address || '').trim();
   if (!phone && !address) return null;
@@ -86,17 +86,12 @@ function DeliveredActions({ order }) {
     if (!url) { Alert.alert('Teléfono no válido', 'El teléfono del cliente no tiene un formato válido.'); return; }
     Linking.openURL(url).catch(() => Alert.alert('No se pudo abrir WhatsApp', 'Revisa que WhatsApp esté instalado.'));
   };
-  const showMap = () => {
-    const query = encodeURIComponent(address);
-    const url = Platform.OS === 'ios' ? `http://maps.apple.com/?q=${query}` : `https://www.google.com/maps/search/?api=1&query=${query}`;
-    Linking.openURL(url).catch(() => Alert.alert('No se pudo abrir el mapa', 'Inténtalo de nuevo.'));
-  };
   return <View style={s.actions}>
     {phone ? <Pressable onPress={chat} accessibilityRole="button" accessibilityLabel="Enviar WhatsApp al cliente"
       style={({ pressed }) => [s.whatsapp, pressed && { opacity: 0.8 }]}>
       <WhatsAppIcon size={20} color="#fff" /><Text style={s.whatsappText}>Enviar WhatsApp</Text>
     </Pressable> : null}
-    {address ? <Pressable onPress={showMap} accessibilityRole="button" accessibilityLabel="Ver ubicación en el mapa"
+    {address ? <Pressable onPress={onShowMap} accessibilityRole="button" accessibilityLabel="Ver ubicación en el mapa"
       style={({ pressed }) => [s.secondaryButton, pressed && { opacity: 0.6 }]}>
       <Navigation size={18} color="#111" strokeWidth={2.2} /><Text style={s.secondaryText}>Ver ubicación</Text>
     </Pressable> : null}
@@ -135,6 +130,7 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
   const insets = useSafeAreaInsets();
   const [photoOpen, setPhotoOpen] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
   if (!order) return null;
   const delivered = order.status === 'delivered';
   const items = driverItems(order);
@@ -158,7 +154,8 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
               <Text style={s.primary}>{count} {count === 1 ? 'producto' : 'productos'} · {fmtMoney(order.total)}</Text>
               <Text style={s.secondary}>{items.map(item => `${item.qty} × ${item.name}`).join(', ')}</Text>
             </Row>
-            <DeliveredActions order={order} />
+            <DeliveredActions order={order} onShowMap={() => setMapOpen(true)} />
+            {mapOpen && <DeliveryMapScreen address={address} onClose={() => setMapOpen(false)} />}
           </OrderInfoCard>
           <PaymentCard order={order} collect={collect} onRegister={onOrderUpdated ? () => setPaying(true) : null} />
           {paying && <OrderPaymentSheet key={order.id} order={order} onClose={() => setPaying(false)} onSaved={onOrderUpdated} />}
