@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Linking from 'expo-linking';
-import { Banknote, CircleCheck, Navigation, Package, Wallet, Info, MapPin, Phone, User, Maximize2 } from 'lucide-react-native';
+import { Banknote, CircleCheck, Navigation, Wallet, Info, MapPin, Phone, User, Maximize2 } from 'lucide-react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ScreenHeader from './ScreenHeader';
@@ -75,53 +75,41 @@ function PaymentCard({ order, collect, onRegister }) {
   </View>;
 }
 
-// Pedido entregado: CTA para escribir al cliente por WhatsApp (verde de WhatsApp) y,
-// como secundario, ver la ubicación en el mapa de la app (con la ruta).
-function DeliveredActions({ order, onShowMap }) {
+// Botones del cliente, iguales en todo el detalle (listo, en camino o entregado):
+// CTA "Enviar WhatsApp" (verde de WhatsApp) y, debajo, "Ver ubicación" (mapa con la
+// ruta dentro de la app) con "Llamar" como botón redondo.
+function ClientActions({ order, onShowMap }) {
   const phone = String(order.customer_phone || '').trim();
   const address = String(order.delivery_address || '').trim();
   if (!phone && !address) return null;
   const store = peekMyStore()?.org?.name || 'el local';
+  const delivered = order.status === 'delivered';
   const chat = () => {
-    const url = whatsappChatUrl(phone, `Hola, soy el repartidor de ${store}. Te escribo por tu pedido ${order.order_number || ''}.`);
+    const text = delivered ? `Hola, soy el repartidor de ${store}. Te escribo por tu pedido ${order.order_number || ''}.`
+      : `Hola, soy el repartidor de ${store}. Voy con tu pedido ${order.order_number || ''}.`;
+    const url = whatsappChatUrl(phone, text);
     if (!url) { Alert.alert('Teléfono no válido', 'El teléfono del cliente no tiene un formato válido.'); return; }
     Linking.openURL(url).catch(() => Alert.alert('No se pudo abrir WhatsApp', 'Revisa que WhatsApp esté instalado.'));
   };
+  const call = () => Linking.openURL(`tel:${phone.replace(/[^\d+]/g, '')}`).catch(() => Alert.alert('No se pudo llamar', 'Inténtalo de nuevo.'));
   return <View style={s.actions}>
     {phone ? <Pressable onPress={chat} accessibilityRole="button" accessibilityLabel="Enviar WhatsApp al cliente"
       style={({ pressed }) => [s.whatsapp, pressed && { opacity: 0.8 }]}>
       <WhatsAppIcon size={20} color="#fff" /><Text style={s.whatsappText}>Enviar WhatsApp</Text>
     </Pressable> : null}
-    {address ? <Pressable onPress={onShowMap} accessibilityRole="button" accessibilityLabel="Ver ubicación en el mapa"
-      style={({ pressed }) => [s.secondaryButton, pressed && { opacity: 0.6 }]}>
-      <Navigation size={18} color="#111" strokeWidth={2.2} /><Text style={s.secondaryText}>Ver ubicación</Text>
-    </Pressable> : null}
+    <View style={s.secondaryRow}>
+      {address ? <Pressable onPress={onShowMap} accessibilityRole="button" accessibilityLabel="Ver ubicación en el mapa"
+        style={({ pressed }) => [s.secondaryButton, pressed && { opacity: 0.6 }]}>
+        <Navigation size={18} color="#111" strokeWidth={2.2} /><Text style={s.secondaryText}>Ver ubicación</Text>
+      </Pressable> : null}
+      {phone ? <Pressable onPress={call} accessibilityRole="button" accessibilityLabel="Llamar al cliente"
+        style={({ pressed }) => [s.callButton, pressed && { opacity: 0.6 }]}>
+        <Phone size={20} color="#111" strokeWidth={2.2} />
+      </Pressable> : null}
+    </View>
   </View>;
 }
 
-// Contacto directo con el cliente mientras dura el reparto.
-function ContactButtons({ order }) {
-  const phone = String(order.customer_phone || '').trim();
-  if (!phone) return null;
-  const digits = phone.replace(/[^\d+]/g, '');
-  const store = peekMyStore()?.org?.name || 'el local';
-  const call = () => Linking.openURL(`tel:${digits}`).catch(() => Alert.alert('No se pudo llamar', 'Inténtalo de nuevo.'));
-  const chat = () => {
-    const url = whatsappChatUrl(phone, `Hola, soy el repartidor de ${store}. Voy con tu pedido ${order.order_number || ''}.`);
-    if (!url) { Alert.alert('Teléfono no válido', 'El teléfono del cliente no tiene un formato válido.'); return; }
-    Linking.openURL(url).catch(() => Alert.alert('No se pudo abrir WhatsApp', 'Revisa que WhatsApp esté instalado.'));
-  };
-  return <View style={s.contact}>
-    <Pressable onPress={call} accessibilityRole="button" accessibilityLabel="Llamar al cliente"
-      style={({ pressed }) => [s.contactButton, pressed && { opacity: 0.6 }]}>
-      <Phone size={18} color="#111" /><Text style={s.contactText}>Llamar</Text>
-    </Pressable>
-    <Pressable onPress={chat} accessibilityRole="button" accessibilityLabel="Escribir al cliente por WhatsApp"
-      style={({ pressed }) => [s.contactButton, pressed && { opacity: 0.6 }]}>
-      <WhatsAppIcon size={18} /><Text style={s.contactText}>WhatsApp</Text>
-    </Pressable>
-  </View>;
-}
 
 // Detalle del pedido para el repartidor: el mapa primero; el cliente (nombre,
 // teléfono, dirección y referencias) con llamada y WhatsApp; el total del pedido y,
@@ -149,31 +137,8 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
     <View style={s.container}>
       <ScreenHeader title={order.order_number || 'Pedido'} subtitle={status} onClose={onClose} />
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-        {delivered ? <>
-          {/* Entregado: resumen del pedido, contacto (WhatsApp y ubicación) y la foto. */}
-          <OrderInfoCard title="Resumen">
-            <Row Icon={User}><Text style={s.primary}>{String(order.customer_name || '').trim() || 'Cliente'}</Text></Row>
-            <Row Icon={MapPin}><Text style={s.primary}>{address || 'Dirección no especificada'}</Text></Row>
-            <Row Icon={Package} last>
-              <Text style={s.primary}>{count} {count === 1 ? 'producto' : 'productos'} · {fmtMoney(order.total)}</Text>
-              <Text style={s.secondary}>{items.map(item => `${item.qty} × ${item.name}`).join(', ')}</Text>
-            </Row>
-            <DeliveredActions order={order} onShowMap={() => setMapOpen(true)} />
-          </OrderInfoCard>
-          <PaymentCard order={order} collect={collect} onRegister={onOrderUpdated ? () => setPaying(true) : null} />
-          {paying && <OrderPaymentSheet key={order.id} order={order} onClose={() => setPaying(false)} onSaved={onOrderUpdated} />}
-          <OrderInfoCard title="Entrega">
-            <Text style={s.secondary}>{status}{order.picked_up_at ? ` · tomado a las ${time(order.picked_up_at)}` : ''}</Text>
-            {order.delivery_photo_url ? <Pressable onPress={() => setPhotoOpen(true)} style={s.photoWrap}
-              accessibilityRole="imagebutton" accessibilityLabel="Foto de la entrega. Toca para verla en pantalla completa">
-              <Image source={{ uri: order.delivery_photo_url }} style={s.photo} contentFit="cover" transition={150} />
-              <View style={s.expand}><Maximize2 size={14} color="#fff" /></View>
-            </Pressable> : null}
-          </OrderInfoCard>
-          {photoOpen && <PhotoViewer uri={order.delivery_photo_url} label="Foto de la entrega" onClose={() => setPhotoOpen(false)} />}
-        </> : <>
-          {address ? <DeliveryMap address={address} height={260} flush /> : null}
-
+        {/* Misma estructura en todos los estados: (mapa) · Cliente · Pago · Productos (· Entrega). */}
+        {!delivered && address ? <DeliveryMap address={address} height={260} flush /> : null}
           <OrderInfoCard title="Cliente">
             <Row Icon={User}><Text style={s.primary}>{String(order.customer_name || '').trim() || 'Cliente'}</Text></Row>
             {order.customer_phone ? <Row Icon={Phone}><Text style={s.primary} selectable>{order.customer_phone}</Text></Row> : null}
@@ -184,12 +149,10 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
               <Text style={s.caption}>Referencia</Text>
               <Text style={s.primary}>{order.delivery_notes}</Text>
             </Row> : null}
-            <ContactButtons order={order} />
+            <ClientActions order={order} onShowMap={() => setMapOpen(true)} />
           </OrderInfoCard>
-
           <PaymentCard order={order} collect={collect} onRegister={onOrderUpdated ? () => setPaying(true) : null} />
           {paying && <OrderPaymentSheet key={order.id} order={order} onClose={() => setPaying(false)} onSaved={onOrderUpdated} />}
-
           <OrderInfoCard title={`Productos · ${count}`}>
             {items.map((item, index) => <View key={item.key} style={[s.item, index < items.length - 1 && s.divider]}>
               <View style={s.qty}><Text style={s.qtyText}>{item.qty}</Text></View>
@@ -199,12 +162,22 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
               </View>
             </View>)}
           </OrderInfoCard>
-        </>}
+        {delivered ? <>
+          <OrderInfoCard title="Entrega">
+            <Text style={s.secondary}>{status}{order.picked_up_at ? ` · tomado a las ${time(order.picked_up_at)}` : ''}</Text>
+            {order.delivery_photo_url ? <Pressable onPress={() => setPhotoOpen(true)} style={s.photoWrap}
+              accessibilityRole="imagebutton" accessibilityLabel="Foto de la entrega. Toca para verla en pantalla completa">
+              <Image source={{ uri: order.delivery_photo_url }} style={s.photo} contentFit="cover" transition={150} />
+              <View style={s.expand}><Maximize2 size={14} color="#fff" /></View>
+            </Pressable> : null}
+          </OrderInfoCard>
+          {photoOpen && <PhotoViewer uri={order.delivery_photo_url} label="Foto de la entrega" onClose={() => setPhotoOpen(false)} />}
+        </> : null}
       </ScrollView>
       {!delivered && <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
         <DeliverAction order={order} onOrderUpdated={onOrderUpdated} onDelivered={() => setCelebrate(true)} onNeedPayment={() => setPaying(true)} />
       </View>}
-      {/* Mapa de un pedido entregado: fuera del scroll, un solo Modal. */}
+      {/* Mapa de "Ver ubicación": fuera del scroll, un solo Modal. */}
       {mapOpen && <DeliveryMapScreen address={address} onClose={closeMap} />}
       {/* Entregado: check al centro sobre todo el detalle desenfocado. */}
       <DoneOverlay visible={celebrate} label="Entregado" color="#34C759" intensity={60} hold={1100} onDone={endCelebrate} />
@@ -226,11 +199,10 @@ const s = StyleSheet.create({
   actions: { gap: 10, marginTop: 14 },
   whatsapp: { minHeight: 52, borderRadius: 14, backgroundColor: '#128C7E', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   whatsappText: { color: '#fff', fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
-  secondaryButton: { minHeight: 48, borderRadius: 14, backgroundColor: SCREEN_BACKGROUND, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  secondaryRow: { flexDirection: 'row', gap: 10 },
+  callButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: SCREEN_BACKGROUND, alignItems: 'center', justifyContent: 'center' },
+  secondaryButton: { flex: 1, minHeight: 48, borderRadius: 14, backgroundColor: SCREEN_BACKGROUND, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   secondaryText: { fontSize: 16, fontWeight: '600', color: '#111', letterSpacing: -0.3 },
-  contact: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  contactButton: { flex: 1, minHeight: 48, borderRadius: 14, backgroundColor: SCREEN_BACKGROUND, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  contactText: { fontSize: 15, fontWeight: '600', color: '#111' },
   payCard: { padding: 16, borderRadius: 12, backgroundColor: '#fff', marginBottom: 16 },
   payRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   payPaid: { flex: 1, fontSize: 17, fontWeight: '600', color: '#187A3D', letterSpacing: -0.3 },
