@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Linking from 'expo-linking';
-import { Banknote, CircleCheck, Navigation, Wallet, Info, MapPin, Phone, User, Maximize2 } from 'lucide-react-native';
+import { Banknote, CircleCheck, Wallet, Info, MapPin, Phone, User, Maximize2 } from 'lucide-react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ScreenHeader from './ScreenHeader';
@@ -76,8 +76,8 @@ function PaymentCard({ order, collect, onRegister }) {
 }
 
 // Botones del cliente, iguales en todo el detalle (listo, en camino o entregado):
-// CTA "Enviar WhatsApp" (verde de WhatsApp) y, debajo, "Ver ubicación" (mapa con la
-// ruta dentro de la app) con "Llamar" como botón redondo.
+// WhatsApp y Ubicación (mapa con la ubicación del cliente dentro de la app), ambos
+// grises, lado a lado.
 function ClientActions({ order, onShowMap }) {
   const phone = String(order.customer_phone || '').trim();
   const address = String(order.delivery_address || '').trim();
@@ -91,22 +91,15 @@ function ClientActions({ order, onShowMap }) {
     if (!url) { Alert.alert('Teléfono no válido', 'El teléfono del cliente no tiene un formato válido.'); return; }
     Linking.openURL(url).catch(() => Alert.alert('No se pudo abrir WhatsApp', 'Revisa que WhatsApp esté instalado.'));
   };
-  const call = () => Linking.openURL(`tel:${phone.replace(/[^\d+]/g, '')}`).catch(() => Alert.alert('No se pudo llamar', 'Inténtalo de nuevo.'));
-  return <View style={s.actions}>
+  return <View style={s.actionsRow}>
     {phone ? <Pressable onPress={chat} accessibilityRole="button" accessibilityLabel="Enviar WhatsApp al cliente"
-      style={({ pressed }) => [s.whatsapp, pressed && { opacity: 0.8 }]}>
-      <WhatsAppIcon size={20} color="#fff" /><Text style={s.whatsappText}>Enviar WhatsApp</Text>
+      style={({ pressed }) => [s.secondaryButton, pressed && { opacity: 0.6 }]}>
+      <WhatsAppIcon size={18} /><Text style={s.secondaryText}>WhatsApp</Text>
     </Pressable> : null}
-    <View style={s.secondaryRow}>
-      {address ? <Pressable onPress={onShowMap} accessibilityRole="button" accessibilityLabel="Ver ubicación en el mapa"
-        style={({ pressed }) => [s.secondaryButton, pressed && { opacity: 0.6 }]}>
-        <Navigation size={18} color="#111" strokeWidth={2.2} /><Text style={s.secondaryText}>Ver ubicación</Text>
-      </Pressable> : null}
-      {phone ? <Pressable onPress={call} accessibilityRole="button" accessibilityLabel="Llamar al cliente"
-        style={({ pressed }) => [s.callButton, pressed && { opacity: 0.6 }]}>
-        <Phone size={20} color="#111" strokeWidth={2.2} />
-      </Pressable> : null}
-    </View>
+    {address ? <Pressable onPress={onShowMap} accessibilityRole="button" accessibilityLabel="Ver la ubicación del cliente en el mapa"
+      style={({ pressed }) => [s.secondaryButton, pressed && { opacity: 0.6 }]}>
+      <MapPin size={18} color="#111" strokeWidth={2.2} /><Text style={s.secondaryText}>Ubicación</Text>
+    </Pressable> : null}
   </View>;
 }
 
@@ -196,11 +189,7 @@ const s = StyleSheet.create({
   primary: { fontSize: 16, lineHeight: 21, fontWeight: '600', color: '#000' },
   secondary: { fontSize: 13, lineHeight: 18, color: '#6E6E73', marginTop: 2 },
   caption: { fontSize: 12, color: '#8E8E93', fontWeight: '600', marginBottom: 2 },
-  actions: { gap: 10, marginTop: 14 },
-  whatsapp: { minHeight: 52, borderRadius: 14, backgroundColor: '#128C7E', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  whatsappText: { color: '#fff', fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
-  secondaryRow: { flexDirection: 'row', gap: 10 },
-  callButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: SCREEN_BACKGROUND, alignItems: 'center', justifyContent: 'center' },
+  actionsRow: { flexDirection: 'row', gap: 10, marginTop: 14 },
   secondaryButton: { flex: 1, minHeight: 48, borderRadius: 14, backgroundColor: SCREEN_BACKGROUND, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   secondaryText: { fontSize: 16, fontWeight: '600', color: '#111', letterSpacing: -0.3 },
   payCard: { padding: 16, borderRadius: 12, backgroundColor: '#fff', marginBottom: 16 },
