@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { amountToCollect, canDeliver, groupDriverReady, waitingLabel, deliveryPhotoPath, driverItems, shortCustomerName, driverDaySummary, driverStep, driverTabOf, isOwnDelivery, visibleToDriver } from '../lib/delivery.js';
+import { amountToCollect, canDeliver, groupDriverReady, waitingLabel, elapsedLabel, deliveryPhotoPath, driverItems, shortCustomerName, driverDaySummary, driverStep, driverTabOf, isOwnDelivery, visibleToDriver } from '../lib/delivery.js';
 
 test('solo el reparto propio cuenta para el repartidor', () => {
   assert.equal(isOwnDelivery({ delivery_type: 'delivery', delivery_provider: 'own' }), true);
@@ -96,4 +96,10 @@ test('tiempo de espera del pedido listo', () => {
   assert.equal(waitingLabel({ created_at: '2026-12-21T11:00:00Z' }, now), 'hace 1 día');
   assert.equal(waitingLabel({ created_at: '2026-12-10T11:00:00Z' }, now), 'hace 12 días');
   assert.equal(waitingLabel({}, now), '');
+});
+
+test('tiempo transcurrido desde una fecha', () => {
+  const now = Date.parse('2026-12-22T12:00:00Z');
+  assert.equal(elapsedLabel('2026-12-22T11:52:00Z', now), 'hace 8 min');
+  assert.equal(elapsedLabel(null, now), '');
 });
