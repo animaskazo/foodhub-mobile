@@ -134,6 +134,7 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
   const [celebrate, setCelebrate] = useState(false);
   const [endCelebrate] = useState(() => () => setCelebrate(false));
   const [mapOpen, setMapOpen] = useState(false);
+  const [closeMap] = useState(() => () => setMapOpen(false));
   if (!order) return null;
   const delivered = order.status === 'delivered';
   const items = driverItems(order);
@@ -158,7 +159,6 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
               <Text style={s.secondary}>{items.map(item => `${item.qty} × ${item.name}`).join(', ')}</Text>
             </Row>
             <DeliveredActions order={order} onShowMap={() => setMapOpen(true)} />
-            {mapOpen && <DeliveryMapScreen address={address} onClose={() => setMapOpen(false)} />}
           </OrderInfoCard>
           <PaymentCard order={order} collect={collect} onRegister={onOrderUpdated ? () => setPaying(true) : null} />
           {paying && <OrderPaymentSheet key={order.id} order={order} onClose={() => setPaying(false)} onSaved={onOrderUpdated} />}
@@ -204,6 +204,8 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
       {!delivered && <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
         <DeliverAction order={order} onOrderUpdated={onOrderUpdated} onDelivered={() => setCelebrate(true)} onNeedPayment={() => setPaying(true)} />
       </View>}
+      {/* Mapa de un pedido entregado: fuera del scroll, un solo Modal. */}
+      {mapOpen && <DeliveryMapScreen address={address} onClose={closeMap} />}
       {/* Entregado: check al centro sobre todo el detalle desenfocado. */}
       <DoneOverlay visible={celebrate} label="Entregado" color="#34C759" intensity={60} hold={1100} onDone={endCelebrate} />
     </View>

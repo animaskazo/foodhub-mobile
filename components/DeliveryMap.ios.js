@@ -31,7 +31,17 @@ function openDirections({ latitude, longitude }, address) {
 // Mapa a pantalla completa: se mueve, hace zoom y rota. Con permiso de ubicación,
 // dibuja la ruta en auto desde donde está el repartidor hasta la entrega (MapKit),
 // con tiempo y distancia; el botón de centrar vuelve a encuadrar toda la ruta.
+// Mapa completo con su propio Modal (desde la vista previa).
 function FullMap({ coordinates, address, onClose }) {
+  return <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose} statusBarTranslucent>
+    <FullMapContent coordinates={coordinates} address={address} onClose={onClose} />
+  </Modal>;
+}
+
+// Contenido del mapa completo, sin Modal: lo usan FullMap y DeliveryMapScreen
+// (que mantiene un solo Modal mientras ubica la dirección y luego muestra el mapa;
+// cambiar de un Modal a otro sobre la hoja del pedido la cerraba o hacía caer la app).
+function FullMapContent({ coordinates, address, onClose }) {
   const insets = useSafeAreaInsets();
   const map = useRef(null);
   const [showMe, setShowMe] = useState(false);
@@ -59,8 +69,7 @@ function FullMap({ coordinates, address, onClose }) {
     map.current?.setCameraPosition(points ? routeCamera(points) : { coordinates, zoom: 16 });
   };
   const summary = route?.coordinates ? routeSummary(route.distance, route.expectedTravelTime) : '';
-  return <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose} statusBarTranslucent>
-    <View style={s.full}>
+  return <View style={s.full}>
       <AppleMaps.View ref={map} style={FILL}
         cameraPosition={{ coordinates, zoom: 16 }}
         markers={[{ id: 'delivery', coordinates, title: address, systemImage: 'shippingbox.fill', tintColor: '#111111' }]}
@@ -92,8 +101,7 @@ function FullMap({ coordinates, address, onClose }) {
           <Text style={s.goText}>Cómo llegar</Text>
         </Pressable>
       </View>
-    </View>
-  </Modal>;
+    </View>;
 }
 
 // Vista previa fija dentro del pedido (no roba el scroll). Al tocarla se abre el
@@ -176,9 +184,9 @@ export function DeliveryMapScreen({ address, onClose }) {
     }).catch(() => { if (mounted) setResult({ error: true }); });
     return () => { mounted = false; };
   }, [value]);
-  if (result?.coordinates) return <FullMap coordinates={result.coordinates} address={value} onClose={onClose} />;
   return <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose} statusBarTranslucent>
-    <View style={[s.full, s.locating]}>
+    {result?.coordinates ? <FullMapContent coordinates={result.coordinates} address={value} onClose={onClose} />
+    : <View style={[s.full, s.locating]}>
       <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Cerrar mapa" hitSlop={8}
         style={({ pressed }) => [s.round, { position: 'absolute', top: insets.top + 8, left: 16 }, pressed && { opacity: 0.7 }]}>
         <X size={20} color="#111" strokeWidth={2.4} />
@@ -194,6 +202,6 @@ export function DeliveryMapScreen({ address, onClose }) {
         <ActivityIndicator color="#6E6E73" />
         <Text style={s.message} accessibilityLiveRegion="polite">Ubicando dirección…</Text>
       </>}
-    </View>
+    </View>}
   </Modal>;
 }
