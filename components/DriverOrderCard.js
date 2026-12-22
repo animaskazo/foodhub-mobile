@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ArrowRight, Banknote, Bike, ChevronRight, CircleCheck, User } from 'lucide-react-native';
+import { ArrowRight, Banknote, Bike, Check, ChevronRight, CircleCheck, User } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { fmtMoney } from '../lib/store';
 import { ACCENT_BLUE } from '../lib/colors';
@@ -38,9 +38,13 @@ export function DeliveredRow({ order, onPress, loading = false }) {
   const address = String(order.delivery_address || '').trim();
   const pending = amountToCollect(order) > 0;
   return <Pressable onPress={onPress} accessibilityRole="button"
-    accessibilityLabel={`${name}, ${address}, entregado a las ${time(order.delivered_at || order.created_at)}, ${fmtMoney(order.total)}${pending ? ', pago pendiente' : ''}`}
+    accessibilityLabel={`Entregado. ${name}, ${address}, a las ${time(order.delivered_at || order.created_at)}, ${fmtMoney(order.total)}${pending ? ', pago pendiente' : ''}`}
     accessibilityHint="Abre el detalle"
     style={({ pressed }) => [s.row, pressed && s.rowPressed]}>
+    {/* Estado de un vistazo: check verde (entregado y pagado) o billete naranja (falta el pago). */}
+    <View style={[s.rowBadge, pending && s.rowBadgePending]}>
+      {pending ? <Banknote size={17} color="#B25E00" strokeWidth={2.4} /> : <Check size={18} color="#1E8E3E" strokeWidth={3} />}
+    </View>
     <View style={{ flex: 1 }}>
       <Text style={s.rowTitle} numberOfLines={1}>{name}</Text>
       <Text style={s.rowSub} numberOfLines={1}>{address || 'Sin dirección'}</Text>
@@ -148,6 +152,8 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64, paddingHorizontal: 16, paddingVertical: 10,
     backgroundColor: '#fff', borderRadius: 14, marginBottom: 8 },
   rowPressed: { backgroundColor: '#EDEDEA' },
+  rowBadge: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#E3F5E8', alignItems: 'center', justifyContent: 'center' },
+  rowBadgePending: { backgroundColor: '#FFF1DE' },
   rowTitle: { fontSize: 16, fontWeight: '600', color: '#111', letterSpacing: -0.3 },
   rowSub: { fontSize: 13, color: '#6E6E73', marginTop: 2 },
   rowEnd: { alignItems: 'flex-end' },
