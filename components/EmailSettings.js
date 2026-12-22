@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Check, ChevronRight, ShoppingBag, Truck, UtensilsCrossed } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import ScreenHeader from './ScreenHeader';
@@ -119,7 +119,8 @@ export default function EmailSettings({ onBack }) {
     persist({ sale_notification_to: value || null }, 'destination');
   };
 
-  const [notice, receipt, ready] = EMAIL_KINDS;
+  const [notice, receipt, ready, onTheWay] = EMAIL_KINDS;
+  const onTheWayOn = (prefs[onTheWay.key] || []).includes('delivery');
   const editingKind = EMAIL_KINDS.find(kind => kind.key === editing);
   const noticeOn = prefs.sale_notification_channels.length > 0;
 
@@ -154,7 +155,19 @@ export default function EmailSettings({ onBack }) {
         <Text style={styles.section} accessibilityRole="header">Correos al cliente</Text>
         <View style={styles.group}>
           <EmailRow title={receipt.title} channels={prefs[receipt.key]} onPress={() => openKind(receipt.key)} stacked />
-          <EmailRow title={ready.title} channels={prefs[ready.key]} onPress={() => openKind(ready.key)} stacked last />
+          <EmailRow title={ready.title} channels={prefs[ready.key]} onPress={() => openKind(ready.key)} stacked />
+          {/* Solo delivery: se envía cuando el repartidor toma el pedido. Se guarda al instante. */}
+          <View style={styles.row}>
+            <View style={[styles.rowBody, styles.tallRow]}>
+              <View style={styles.stack}>
+                <Text style={styles.rowTitle}>{onTheWay.title}</Text>
+                <Text style={styles.rowDetail}>Delivery, cuando el repartidor sale</Text>
+              </View>
+              {pending === 'on_the_way' ? <ActivityIndicator size="small" color="#8E8E93" /> : null}
+              <Switch value={onTheWayOn} disabled={!!pending} accessibilityLabel="Correo de pedido en camino"
+                onValueChange={on => persist({ [onTheWay.key]: on ? ['delivery'] : [] }, 'on_the_way')} />
+            </View>
+          </View>
         </View>
         <Text style={styles.footer}>{'Se envían al correo que deje el cliente al cobrar. En los canales sin correos, «Venta confirmada» no lo pide.'}</Text>
 

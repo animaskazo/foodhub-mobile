@@ -174,8 +174,8 @@ export default function BusinessProfile({ visible, onClose, onLogout, prepTime, 
 
             {canConfigure && <Section title="Configuración">
               {admin && <Row Icon={Users} title="Equipo" onPress={openTeam} accessibilityLabel="Equipo" />}
-              <Row Icon={Mail} title="Correos" value={`${activeEmails} de 3 activos`} onPress={openEmails}
-                accessibilityLabel={`Correos, ${activeEmails} de 3 activos`} />
+              <Row Icon={Mail} title="Correos" value={`${activeEmails} de ${EMAIL_KINDS.length} activos`} onPress={openEmails}
+                accessibilityLabel={`Correos, ${activeEmails} de ${EMAIL_KINDS.length} activos`} />
             </Section>}
 
             {!admin ? null : contact.length > 0 ? (
