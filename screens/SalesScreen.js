@@ -51,7 +51,7 @@ import { groupOrdersByMonth } from '../lib/orderGroups';
 import { countActive, emptyStateFor, daySummaryText } from '../lib/emptyStates';
 import { summarizeToday } from '../lib/todaySummary';
 import { isAdminRole } from '../lib/roles';
-import { DRIVER_TABS, driverTabOf, visibleToDriver } from '../lib/delivery';
+import { DRIVER_TABS, driverTabOf, groupDriverReady, visibleToDriver } from '../lib/delivery';
 import { PillTabStrip, usePillPager } from '../components/PillTabs';
 import { peekDriverId } from '../lib/driverMode';
 
@@ -316,7 +316,10 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
   const renderOrders = mode => {
     const filtered = filteredFor(mode);
     // Repartidor: solo pedidos listos por entregar, agrupados como pedidos activos.
-    const sections = (driver ? mode === 'delivered' : mode === 'ready') ? groupOrdersByMonth(filtered) : groupActiveOrders(filtered);
+    // Repartidor: Listos en "En camino" y "Por tomar"; Entregados por mes.
+    const sections = driver
+      ? (mode === 'delivered' ? groupOrdersByMonth(filtered) : groupDriverReady(filtered, driverId))
+      : mode === 'ready' ? groupOrdersByMonth(filtered) : groupActiveOrders(filtered);
     return (<SectionList
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"

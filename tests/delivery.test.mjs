@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { amountToCollect, canDeliver, deliveryPhotoPath, driverItems, shortCustomerName, driverDaySummary, driverStep, driverTabOf, isOwnDelivery, visibleToDriver } from '../lib/delivery.js';
+import { amountToCollect, canDeliver, groupDriverReady, deliveryPhotoPath, driverItems, shortCustomerName, driverDaySummary, driverStep, driverTabOf, isOwnDelivery, visibleToDriver } from '../lib/delivery.js';
 
 test('solo el reparto propio cuenta para el repartidor', () => {
   assert.equal(isOwnDelivery({ delivery_type: 'delivery', delivery_provider: 'own' }), true);
@@ -79,4 +79,11 @@ test('privacidad del repartidor: nombre corto, cobro pendiente y productos sin p
   const items = driverItems({ order_items: [{ product_name: 'Burger', quantity: 2, unit_price: 5000,
     order_item_variants: [{ variant_option_name: 'Doble' }], order_item_ingredients: [{ ingredient_name: 'Queso' }] }] });
   assert.deepEqual(items, [{ key: '0', qty: 2, name: 'Burger', detail: 'Doble · + Queso' }]);
+});
+
+test('Listos del repartidor: En camino y Por tomar, los más antiguos arriba', () => {
+  const o = (id, extra) => ({ id, delivery_type: 'delivery', status: 'ready', total: 1000, created_at: `2026-12-2${id}T10:00:00Z`, ...extra });
+  const sections = groupDriverReady([o(3), o(1), o(2, { driver_id: 'me' }), o(4, { driver_id: 'otro' }), o(5, { status: 'delivered', driver_id: 'me' })], 'me');
+  assert.deepEqual(sections.map(section => [section.title, section.data.map(order => order.id)]), [['En camino', [2]], ['Por tomar', [1, 3]]]);
+  assert.equal(sections[1].total, 2000);
 });
