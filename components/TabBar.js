@@ -22,6 +22,8 @@ const FOOTER_HEIGHT = 54; // botón del POS
 const ACTIVE = '#000';
 const INACTIVE = '#8E8E93';
 const BAR_HEIGHT = 66; // barra de pestañas: cápsula con aire para íconos y nombres
+// Borde superior de la barra, medido desde abajo de la pantalla (sin el área segura).
+export const TAB_BAR_TOP = BAR_HEIGHT + 2;
 const POS_GAP = 12;
 const PLATFORM_HEIGHT = 48; // botón de Negocios (super-admin) sobre el POS
 const POS_INSET = 12; // el POS se corre un poco hacia adentro desde el borde derecho // separación entre la barra y el botón del POS que flota sobre ella

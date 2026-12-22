@@ -3,7 +3,8 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 import { Bike, PackageCheck } from 'lucide-react-native';
 import ScreenHeader from '../components/ScreenHeader';
 import UserAvatar from '../components/UserAvatar';
-import { TAB_BAR_CLEARANCE } from '../components/TabBar';
+import { TAB_BAR_CLEARANCE, TAB_BAR_TOP } from '../components/TabBar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMyProfile } from '../lib/profile';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { fmtMoney, getOrderById, peekMyStore } from '../lib/store';
@@ -54,6 +55,7 @@ export default function DriverHomeScreen({ active, onProfile, onOpenDeliveries }
   const refresh = () => { setRefreshing(true); load().finally(() => setRefreshing(false)); };
   const summary = driverDaySummary(day?.delivered, day?.ready, day?.driverId);
   const pending = summary.waiting + summary.onTheWay;
+  const insets = useSafeAreaInsets();
   const name = profile.name || peekMyStore()?.staff?.full_name;
 
   return <View style={s.container}>
@@ -61,7 +63,7 @@ export default function DriverHomeScreen({ active, onProfile, onOpenDeliveries }
       accessibilityRole="button" accessibilityLabel={`Mi cuenta${name ? `, ${name}` : ''}`}>
       <UserAvatar url={profile.url} name={name} size={30} />
     </Pressable>} />
-    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}
+    <ScrollView contentContainerStyle={[s.content, pending > 0 && s.contentWithCta]} showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
       {!day ? <View style={s.loading}><ActivityIndicator color="#8E8E93" /></View> : <>
         <View style={s.hero} accessible accessibilityLabel={`${summary.deliveredCount} entregas hoy, ${fmtMoney(summary.deliveredTotal)} en pedidos`}>
@@ -78,12 +80,6 @@ export default function DriverHomeScreen({ active, onProfile, onOpenDeliveries }
           <Kpi label="Promedio" value={summary.avgMinutes == null ? '—' : `${summary.avgMinutes} min`} last />
         </View>
 
-        {pending > 0 && <Pressable onPress={onOpenDeliveries} accessibilityRole="button"
-          accessibilityLabel={`Ver ${pending} ${pending === 1 ? 'pedido listo' : 'pedidos listos'} para repartir`}
-          style={({ pressed }) => [s.cta, pressed && { opacity: 0.8 }]}>
-          <Bike size={20} color="#fff" />
-          <Text style={s.ctaText}>{pending === 1 ? 'Ver 1 pedido listo' : `Ver ${pending} pedidos listos`}</Text>
-        </Pressable>}
 
         {error ? <Text style={s.error} accessibilityLiveRegion="polite">{error}</Text> : null}
 
@@ -95,6 +91,15 @@ export default function DriverHomeScreen({ active, onProfile, onOpenDeliveries }
           loading={opening === order.id} onPress={() => openOrder(order.id)} />)}
       </>}
     </ScrollView>
+      {/* Fijo justo sobre la barra de pestañas. */}
+      {pending > 0 && <View pointerEvents="box-none" style={[s.ctaDock, { bottom: insets.bottom + TAB_BAR_TOP + 10 }]}>
+        <Pressable onPress={onOpenDeliveries} accessibilityRole="button"
+          accessibilityLabel={`Ver ${pending} ${pending === 1 ? 'pedido listo' : 'pedidos listos'} para repartir`}
+          style={({ pressed }) => [s.cta, pressed && { opacity: 0.8 }]}>
+          <Bike size={20} color="#fff" />
+          <Text style={s.ctaText}>{pending === 1 ? 'Ver 1 pedido listo' : `Ver ${pending} pedidos listos`}</Text>
+        </Pressable>
+      </View>}
     {selected && <DriverOrderSheet order={selected} onClose={() => setSelected(null)} onOrderUpdated={updateSelected} />}
   </View>;
 }
@@ -113,7 +118,10 @@ const s = StyleSheet.create({
   kpiDivider: { borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: '#E2E2DE' },
   kpiValue: { fontSize: 22, fontWeight: '700', color: '#000', fontVariant: ['tabular-nums'] },
   kpiLabel: { fontSize: 12, color: '#6E6E73', marginTop: 2 },
-  cta: { minHeight: 56, borderRadius: 16, backgroundColor: '#000', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 16 },
+  contentWithCta: { paddingBottom: TAB_BAR_CLEARANCE + 16 + 66 },
+  ctaDock: { position: 'absolute', left: 16, right: 16 },
+  cta: { minHeight: 56, borderRadius: 16, backgroundColor: '#000', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
+    shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
   ctaText: { color: '#fff', fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
   error: { fontSize: 13, color: '#B42318', textAlign: 'center', marginTop: 12 },
   sectionTitle: { color: '#6E6E73', fontSize: 13, fontWeight: '600', letterSpacing: 0.2, textTransform: 'uppercase', marginTop: 28, marginBottom: 8, marginHorizontal: 16 },
