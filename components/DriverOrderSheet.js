@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Linking from 'expo-linking';
-import { Banknote, CircleCheck, Info, MapPin, Phone, User, Maximize2 } from 'lucide-react-native';
+import { Banknote, CircleCheck, Wallet, Info, MapPin, Phone, User, Maximize2 } from 'lucide-react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ScreenHeader from './ScreenHeader';
@@ -10,6 +10,8 @@ import OrderInfoCard from './OrderInfoCard';
 import WhatsAppIcon from './WhatsAppIcon';
 import PhotoViewer from './PhotoViewer';
 import { DeliverAction } from './DeliveryProof';
+import OrderPaymentSheet from './OrderPaymentSheet';
+import { paymentDetailsText } from '../lib/orderDetailPresentation';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { fmtMoney, peekMyStore } from '../lib/store';
 import { whatsappChatUrl } from '../lib/whatsapp';
@@ -28,7 +30,7 @@ function Row({ Icon, children, action, last }) {
 // Pago, como un recibo: total, lo ya pagado y, separado por una línea, lo que hay
 // que cobrar en grande. El color se reserva para el estado (cobrar o pagado) y
 // siempre va con texto; sin bloques de color de fondo.
-function PaymentCard({ order, collect }) {
+function PaymentCard({ order, collect, onRegister }) {
   const total = Math.round(Number(order.total) || 0);
   const paid = Math.max(0, total - collect);
   if (!collect) {
@@ -38,7 +40,7 @@ function PaymentCard({ order, collect }) {
         <Text style={s.payPaid}>Pagado</Text>
         <Text style={s.payAmount}>{fmtMoney(total)}</Text>
       </View>
-      <Text style={s.payNote}>No tienes que cobrar nada al entregar.</Text>
+      <Text style={s.payNote}>{paymentDetailsText(order).description || 'El cliente ya pagó'}. No tienes que cobrar nada.</Text>
     </View>;
   }
   return <View style={s.payCard} accessible
@@ -62,6 +64,13 @@ function PaymentCard({ order, collect }) {
       </View>
       <Text style={s.payDueAmount}>{fmtMoney(collect)}</Text>
     </View>
+    {/* Al recibir el dinero: efectivo, tarjeta o transferencia. */}
+    {onRegister && <Pressable onPress={onRegister} accessibilityRole="button"
+      accessibilityLabel={`Registrar pago de ${fmtMoney(collect)}. Elige efectivo, tarjeta o transferencia`}
+      style={({ pressed }) => [s.payButton, pressed && { opacity: 0.6 }]}>
+      <Wallet size={18} color="#111" strokeWidth={2.2} />
+      <Text style={s.payButtonText}>Registrar pago</Text>
+    </Pressable>}
   </View>;
 }
 
@@ -96,6 +105,7 @@ function ContactButtons({ order }) {
 export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
   const insets = useSafeAreaInsets();
   const [photoOpen, setPhotoOpen] = useState(false);
+  const [paying, setPaying] = useState(false);
   if (!order) return null;
   const delivered = order.status === 'delivered';
   const items = driverItems(order);
@@ -136,7 +146,8 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
             <ContactButtons order={order} />
           </OrderInfoCard>
 
-          <PaymentCard order={order} collect={collect} />
+          <PaymentCard order={order} collect={collect} onRegister={onOrderUpdated ? () => setPaying(true) : null} />
+          {paying && <OrderPaymentSheet key={order.id} order={order} onClose={() => setPaying(false)} onSaved={onOrderUpdated} />}
 
           <OrderInfoCard title={`Productos · ${count}`}>
             {items.map((item, index) => <View key={item.key} style={[s.item, index < items.length - 1 && s.divider]}>
@@ -178,6 +189,8 @@ const s = StyleSheet.create({
   payLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingVertical: 3 },
   payLabel: { fontSize: 15, color: '#6E6E73' },
   payValue: { fontSize: 15, color: '#3A3A3C', fontVariant: ['tabular-nums'] },
+  payButton: { minHeight: 48, marginTop: 14, borderRadius: 14, backgroundColor: SCREEN_BACKGROUND, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  payButtonText: { fontSize: 16, fontWeight: '600', color: '#111', letterSpacing: -0.3 },
   payDivider: { height: StyleSheet.hairlineWidth, backgroundColor: '#E5E5EA', marginVertical: 12 },
   payDue: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   payTag: { flexDirection: 'row', alignItems: 'center', gap: 6 },
