@@ -158,8 +158,7 @@ const s = StyleSheet.create({
   collect: { fontWeight: '700', color: '#B25E00', fontVariant: ['tabular-nums'] },
 
   // En camino (destacado)
-  mine: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 2, borderColor: ACCENT_BLUE, marginBottom: 12,
-    shadowColor: ACCENT_BLUE, shadowOpacity: 0.16, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
+  mine: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 2, borderColor: ACCENT_BLUE, marginBottom: 12 },
   mineBody: { padding: 16 },
   mineHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   mineTag: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 26, paddingHorizontal: 10, borderRadius: 13, backgroundColor: ACCENT_BLUE },
