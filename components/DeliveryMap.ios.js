@@ -3,7 +3,10 @@ import { View, Text, ActivityIndicator, StyleSheet, Platform, Pressable, Modal, 
 import * as Linking from 'expo-linking';
 import * as Haptics from 'expo-haptics';
 import { AppleMaps } from 'expo-maps';
-import { geocodeAsync, requestForegroundPermissionsAsync } from 'expo-location';
+import { Accuracy, geocodeAsync, getCurrentPositionAsync, requestForegroundPermissionsAsync } from 'expo-location';
+import { drivingRoute } from '../modules/apple-directions';
+import { routeCamera, routeSummary } from '../lib/route';
+import { ACCENT_BLUE } from '../lib/colors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MapPin, Maximize2, X, Navigation, LocateFixed } from 'lucide-react-native';
 
@@ -25,26 +28,43 @@ function openDirections({ latitude, longitude }, address) {
   );
 }
 
-// Mapa a pantalla completa: se mueve, hace zoom y rota; muestra tu ubicación si lo
-// permites, vuelve a centrar en la entrega y abre la ruta en la app de mapas.
+// Mapa a pantalla completa: se mueve, hace zoom y rota. Con permiso de ubicación,
+// dibuja la ruta en auto desde donde está el repartidor hasta la entrega (MapKit),
+// con tiempo y distancia; el botón de centrar vuelve a encuadrar toda la ruta.
 function FullMap({ coordinates, address, onClose }) {
   const insets = useSafeAreaInsets();
   const map = useRef(null);
   const [showMe, setShowMe] = useState(false);
+  const [route, setRoute] = useState(null); // { coordinates, distance, expectedTravelTime } | { error }
   useEffect(() => {
     let alive = true;
-    requestForegroundPermissionsAsync().then(result => { if (alive) setShowMe(result.granted); }).catch(() => {});
+    (async () => {
+      const permission = await requestForegroundPermissionsAsync();
+      if (!alive) return;
+      setShowMe(permission.granted);
+      if (!permission.granted) { setRoute({ error: 'Activa la ubicación para ver la ruta desde donde estás.' }); return; }
+      const me = await getCurrentPositionAsync({ accuracy: Accuracy.Balanced });
+      const from = { latitude: me.coords.latitude, longitude: me.coords.longitude };
+      const found = await drivingRoute(from, coordinates);
+      if (!alive) return;
+      if (!found?.coordinates?.length) { setRoute({ error: 'No encontramos una ruta en auto a esta dirección.' }); return; }
+      setRoute(found);
+      map.current?.setCameraPosition(routeCamera([from, coordinates, ...found.coordinates]));
+    })().catch(() => { if (alive) setRoute({ error: 'No se pudo calcular la ruta. Revisa la conexión.' }); });
     return () => { alive = false; };
-  }, []);
+  }, [coordinates]);
   const recenter = () => {
     Haptics.selectionAsync().catch(() => {});
-    map.current?.setCameraPosition({ coordinates, zoom: 16 });
+    const points = route?.coordinates?.length ? [coordinates, ...route.coordinates] : null;
+    map.current?.setCameraPosition(points ? routeCamera(points) : { coordinates, zoom: 16 });
   };
+  const summary = route?.coordinates ? routeSummary(route.distance, route.expectedTravelTime) : '';
   return <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose} statusBarTranslucent>
     <View style={s.full}>
       <AppleMaps.View ref={map} style={FILL}
         cameraPosition={{ coordinates, zoom: 16 }}
         markers={[{ id: 'delivery', coordinates, title: address, systemImage: 'shippingbox.fill', tintColor: '#111111' }]}
+        polylines={route?.coordinates ? [{ id: 'route', coordinates: route.coordinates, color: ACCENT_BLUE, width: 6 }] : []}
         properties={{ isMyLocationEnabled: showMe, selectionEnabled: false }}
         uiSettings={{ compassEnabled: true, myLocationButtonEnabled: showMe, scaleBarEnabled: true, togglePitchEnabled: true }} />
       <View style={[s.topBar, { top: insets.top + 8 }]} pointerEvents="box-none">
@@ -52,12 +72,16 @@ function FullMap({ coordinates, address, onClose }) {
           style={({ pressed }) => [s.round, pressed && { opacity: 0.7 }]}>
           <X size={20} color="#111" strokeWidth={2.4} />
         </Pressable>
-        <Pressable onPress={recenter} accessibilityRole="button" accessibilityLabel="Centrar en la dirección de entrega" hitSlop={8}
+        <Pressable onPress={recenter} accessibilityRole="button" accessibilityLabel={route?.coordinates ? 'Ver toda la ruta' : 'Centrar en la dirección de entrega'} hitSlop={8}
           style={({ pressed }) => [s.round, pressed && { opacity: 0.7 }]}>
           <LocateFixed size={20} color="#111" strokeWidth={2.2} />
         </Pressable>
       </View>
       <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 12) + 4 }]}>
+        {/* Tiempo y distancia de la ruta, o por qué no hay ruta. */}
+        <Text style={[s.eta, !summary && s.etaMuted]} accessibilityLiveRegion="polite">
+          {summary || route?.error || 'Calculando ruta…'}
+        </Text>
         <View style={s.addressRow}>
           <MapPin size={18} color="#6E6E73" />
           <Text style={s.address} numberOfLines={2}>{address}</Text>
@@ -128,6 +152,8 @@ const s = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20,
     paddingHorizontal: 16, paddingTop: 16, gap: 12, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 16, shadowOffset: { width: 0, height: -4 } },
+  eta: { fontSize: 22, lineHeight: 27, fontWeight: '700', color: '#000', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  etaMuted: { fontSize: 15, lineHeight: 20, fontWeight: '500', color: '#6E6E73', letterSpacing: 0 },
   addressRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   address: { flex: 1, fontSize: 16, lineHeight: 21, fontWeight: '600', color: '#111' },
   go: { minHeight: 52, borderRadius: 16, backgroundColor: '#000', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

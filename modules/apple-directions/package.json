@@ -1,0 +1,8 @@
+{
+  "name": "apple-directions",
+  "version": "1.0.0",
+  "description": "Ruta en auto con MapKit (MKDirections) para el mapa del repartidor",
+  "main": "index.js",
+  "license": "UNLICENSED",
+  "private": true
+}
