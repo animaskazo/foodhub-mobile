@@ -28,7 +28,33 @@ const TONES = {
 // qué lleva y cuánto. La acción principal vive en la misma tarjeta, junto a lo que
 // afecta: "Tomar pedido" sin abrir el detalle. Al tocar, la tarjeta se hunde un
 // poco al instante (respuesta en el press-in) y vuelve con un resorte sin rebote.
-export default function DriverOrderCard({ order, driverId, onPress, onOrderUpdated }) {
+// Entregado: fila simple (cliente, dirección, hora y total) que abre el detalle.
+function DeliveredRow({ order, onPress }) {
+  const name = String(order.customer_name || '').trim() || order.order_number;
+  const address = String(order.delivery_address || '').trim();
+  const pending = amountToCollect(order) > 0;
+  return <Pressable onPress={onPress} accessibilityRole="button"
+    accessibilityLabel={`${name}, ${address}, entregado a las ${time(order.delivered_at || order.created_at)}, ${fmtMoney(order.total)}${pending ? ', pago pendiente' : ''}`}
+    accessibilityHint="Abre el detalle"
+    style={({ pressed }) => [s.row, pressed && s.rowPressed]}>
+    <View style={{ flex: 1 }}>
+      <Text style={s.rowTitle} numberOfLines={1}>{name}</Text>
+      <Text style={s.rowSub} numberOfLines={1}>{address || 'Sin dirección'}</Text>
+    </View>
+    <View style={s.rowEnd}>
+      <Text style={s.rowTime}>{time(order.delivered_at || order.created_at)}</Text>
+      <Text style={[s.rowTotal, pending && { color: '#B25E00' }]}>{pending ? 'Pendiente' : fmtMoney(order.total)}</Text>
+    </View>
+    <ChevronRight size={16} color="#C4C4C7" strokeWidth={2.4} />
+  </Pressable>;
+}
+
+export default function DriverOrderCard(props) {
+  if (props.order.status === 'delivered') return <DeliveredRow order={props.order} onPress={props.onPress} />;
+  return <ActiveCard {...props} />;
+}
+
+function ActiveCard({ order, driverId, onPress, onOrderUpdated }) {
   const reduceMotion = useReduceMotion();
   const [scale] = useState(() => new Animated.Value(1));
   const [taking, setTaking] = useState(false);
@@ -104,6 +130,14 @@ export default function DriverOrderCard({ order, driverId, onPress, onOrderUpdat
 }
 
 const s = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64, paddingHorizontal: 16, paddingVertical: 10,
+    backgroundColor: '#fff', borderRadius: 14, marginBottom: 8 },
+  rowPressed: { backgroundColor: '#EDEDEA' },
+  rowTitle: { fontSize: 16, fontWeight: '600', color: '#111', letterSpacing: -0.3 },
+  rowSub: { fontSize: 13, color: '#6E6E73', marginTop: 2 },
+  rowEnd: { alignItems: 'flex-end' },
+  rowTime: { fontSize: 15, fontWeight: '600', color: '#111', fontVariant: ['tabular-nums'] },
+  rowTotal: { fontSize: 13, color: '#6E6E73', marginTop: 2, fontVariant: ['tabular-nums'] },
   card: { backgroundColor: '#fff', borderRadius: 20, marginBottom: 12, overflow: 'hidden',
     shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 2 } },
   body: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16 },

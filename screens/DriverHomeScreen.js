@@ -6,7 +6,8 @@ import UserAvatar from '../components/UserAvatar';
 import { TAB_BAR_CLEARANCE } from '../components/TabBar';
 import { useMyProfile } from '../lib/profile';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
-import { fmtMoney, peekMyStore } from '../lib/store';
+import { fmtMoney, getOrderById, peekMyStore } from '../lib/store';
+import DriverOrderSheet from '../components/DriverOrderSheet';
 import { driverDaySummary } from '../lib/delivery';
 import { getDriverDay, peekDriverDay } from '../lib/driverMode';
 import { useOrdersRealtime } from '../lib/useOrdersRealtime';
@@ -31,11 +32,22 @@ export default function DriverHomeScreen({ active, onProfile, onOpenDeliveries }
   const [day, setDay] = useState(() => peekDriverDay());
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  // Detalle de una entrega de hoy (se trae completo: productos y pagos).
+  const [selected, setSelected] = useState(null);
+  const [opening, setOpening] = useState(null);
+  const openOrder = id => {
+    if (opening) return;
+    setOpening(id);
+    getOrderById(id).then(order => { if (order) setSelected(order); })
+      .catch(() => setError('No se pudo abrir el pedido. Inténtalo de nuevo.'))
+      .finally(() => setOpening(null));
+  };
   const load = useCallback(() => getDriverDay()
     .then(next => { setDay(next); setError(next.error); })
     .catch(err => setError(err.message || 'No se pudo cargar tu resumen.')), []);
 
   useEffect(() => { if (active) load(); }, [active, load]);
+  const updateSelected = saved => { setSelected(current => (current?.id === saved.id ? { ...current, ...saved } : current)); load(); };
   useOrdersRealtime({ organizationId: peekMyStore()?.org?.id, enabled: active, onChange: load });
 
   const refresh = () => { setRefreshing(true); load().finally(() => setRefreshing(false)); };
@@ -77,7 +89,7 @@ export default function DriverHomeScreen({ active, onProfile, onOpenDeliveries }
           <PackageCheck size={32} color="#A1A1A6" strokeWidth={1.75} />
           <Text style={s.emptyText}>Aún no entregas pedidos hoy. Cuando marques uno como entregado, aparece aquí.</Text>
         </View> : <View style={s.group}>
-          {day.delivered.map((order, index) => <Pressable key={order.id} onPress={onOpenDeliveries} accessibilityRole="button"
+          {day.delivered.map((order, index) => <Pressable key={order.id} onPress={() => openOrder(order.id)} accessibilityRole="button" accessibilityHint="Abre el detalle"
             accessibilityLabel={`Pedido ${order.order_number}, ${order.customer_name || 'cliente'}, ${order.delivery_address || ''}, ${fmtMoney(order.total)}, entregado a las ${time(order.delivered_at)}`}
             style={({ pressed }) => [s.row, pressed && s.rowPressed]}>
             <View style={[s.rowBody, index < day.delivered.length - 1 && s.divider]}>
@@ -87,12 +99,13 @@ export default function DriverHomeScreen({ active, onProfile, onOpenDeliveries }
                 <Text style={s.rowSub} numberOfLines={1}>{[order.delivery_address, fmtMoney(order.total)].filter(Boolean).join(' · ')}</Text>
               </View>
               <Text style={s.rowTime}>{time(order.delivered_at)}</Text>
-              <ChevronRight size={16} color="#C4C4C7" />
+              {opening === order.id ? <ActivityIndicator size="small" color="#8E8E93" /> : <ChevronRight size={16} color="#C4C4C7" />}
             </View>
           </Pressable>)}
         </View>}
       </>}
     </ScrollView>
+    {selected && <DriverOrderSheet order={selected} onClose={() => setSelected(null)} onOrderUpdated={updateSelected} />}
   </View>;
 }
 
