@@ -33,6 +33,7 @@ import { TAB_BAR_CLEARANCE } from '../components/TabBar';
 import {
   getMyStore,
   getActiveOrders,
+  getDriverOrders,
   getOrderHistory,
   peekMyStore,
   peekRecentOrders,
@@ -192,17 +193,20 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
     if (force && !silent) setRefreshing(true);
     try {
       const { branchIds, org } = await getMyStore(force && !silent ? { forceRefresh: true } : undefined);
-      const [open, history] = await Promise.all([
+      const [active, history, driverOrders] = await Promise.all([
         getActiveOrders(branchIds, { forceRefresh: force }),
         getOrderHistory(branchIds, null, { forceRefresh: force }),
+        driver ? getDriverOrders(branchIds, peekDriverId(), { forceRefresh: force }) : [],
       ]);
+      const open = [...active, ...driverOrders];
       if (request !== requests.current) return;
       setPrepMinutes(org.prep_time || 0);
       setOrganizationId(org.id);
       let next = [...new Map([...history, ...open].map(order => [order.id, order])).values()];
       if (silent && loadedOnce.current) {
         // Conserva lo cargado con "Cargar más" y anima lo que cambió.
-        next = mergeKeepingOlder(ordersRef.current, next, history[history.length - 1]?.created_at);
+        // El repartidor no usa "Cargar más": así un listo antiguo que tomó otro no queda pegado.
+        if (!driver) next = mergeKeepingOlder(ordersRef.current, next, history[history.length - 1]?.created_at);
         showRemoteChanges(ordersRef.current, next);
       } else {
         setHistoryCursor(history[history.length - 1] || null);
@@ -216,7 +220,7 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
     } finally {
       if (request === requests.current) { setLoading(false); if (!silent) setRefreshing(false); }
     }
-  }, []);
+  }, [driver]);
   React.useEffect(() => { if (active) load(); }, [active, load]);
   // Realtime: cambios de pedidos y pagos (de esta app, del POS web, de la tienda online).
   useOrdersRealtime({ organizationId, enabled: active, onChange: () => load(true, { silent: true }) });

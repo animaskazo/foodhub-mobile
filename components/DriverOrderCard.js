@@ -2,19 +2,20 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Banknote, ChevronRight, MapPin } from 'lucide-react-native';
 import { fmtMoney } from '../lib/store';
-import { amountToCollect, driverItems, shortCustomerName } from '../lib/delivery';
+import { amountToCollect, driverItems } from '../lib/delivery';
 
 const time = iso => new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
 
-// Tarjeta del repartidor: sin precios. Antes de entregar, nombre corto, dirección,
-// cantidad de productos y cobro pendiente; entregado, solo el número y la hora.
+// Tarjeta del repartidor. Antes de entregar: cliente, dirección, productos, total y
+// cobro pendiente; entregado, solo el número y la hora.
 export default function DriverOrderCard({ order, onPress }) {
   const delivered = order.status === 'delivered';
+  const name = String(order.customer_name || '').trim() || 'Cliente';
   const count = driverItems(order).reduce((sum, item) => sum + item.qty, 0);
   const collect = delivered ? 0 : amountToCollect(order);
   const badge = delivered ? `Entregado ${time(order.delivered_at || order.created_at)}` : order.driver_id ? 'En camino' : 'Listo';
   const label = delivered ? `Pedido ${order.order_number}, ${badge}`
-    : `Pedido ${order.order_number}, ${badge}, ${shortCustomerName(order.customer_name)}, ${order.delivery_address || 'sin dirección'}, ${count} productos${collect ? `, cobrar ${fmtMoney(collect)}` : ''}`;
+    : `Pedido ${order.order_number}, ${badge}, ${name}, ${order.delivery_address || 'sin dirección'}, ${count} productos, total ${fmtMoney(order.total)}${collect ? `, cobrar ${fmtMoney(collect)}` : ''}`;
   return <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
     style={({ pressed }) => [s.card, pressed && { opacity: 0.75 }]}>
     <View style={s.top}>
@@ -25,13 +26,13 @@ export default function DriverOrderCard({ order, onPress }) {
       <ChevronRight size={18} color="#C4C4C7" />
     </View>
     {!delivered && <>
-      <Text style={s.name}>{shortCustomerName(order.customer_name)}</Text>
+      <Text style={s.name}>{name}</Text>
       <View style={s.line}>
         <MapPin size={15} color="#8E8E93" />
         <Text style={s.address} numberOfLines={2}>{order.delivery_address || 'Dirección no especificada'}</Text>
       </View>
       <View style={s.line}>
-        <Text style={s.meta}>{count} {count === 1 ? 'producto' : 'productos'}</Text>
+        <Text style={s.meta}>{count} {count === 1 ? 'producto' : 'productos'} · {fmtMoney(order.total)}</Text>
         {collect > 0 && <View style={s.collect}><Banknote size={14} color="#8A5300" /><Text style={s.collectText}>Cobrar {fmtMoney(collect)}</Text></View>}
       </View>
     </>}

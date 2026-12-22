@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Linking from 'expo-linking';
-import { Banknote, Info, MapPin, Phone, User, Maximize2 } from 'lucide-react-native';
+import { Banknote, CircleCheck, Info, MapPin, Phone, User, Maximize2 } from 'lucide-react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ScreenHeader from './ScreenHeader';
@@ -13,7 +13,7 @@ import { DeliverAction } from './DeliveryProof';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { fmtMoney, peekMyStore } from '../lib/store';
 import { whatsappChatUrl } from '../lib/whatsapp';
-import { amountToCollect, driverItems, shortCustomerName } from '../lib/delivery';
+import { amountToCollect, driverItems } from '../lib/delivery';
 
 const time = iso => new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
 
@@ -49,10 +49,10 @@ function ContactButtons({ order }) {
   </View>;
 }
 
-// Detalle del pedido para el repartidor, como en las apps de reparto: el mapa
-// primero; del cliente solo lo necesario para entregar (nombre corto, dirección,
-// referencias y contacto); los productos sin precios y, si falta pagar, cuánto
-// cobrar. Entregado el pedido, ya no ve los datos del cliente: solo la hora y la foto.
+// Detalle del pedido para el repartidor: el mapa primero; el cliente (nombre,
+// teléfono, dirección y referencias) con llamada y WhatsApp; el total del pedido y,
+// si falta pagar, cuánto cobrar. Entregado el pedido, ya no ve los datos del
+// cliente: solo la hora y la foto.
 export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
   const insets = useSafeAreaInsets();
   const [photoOpen, setPhotoOpen] = useState(false);
@@ -83,8 +83,9 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
         </> : <>
           {address ? <DeliveryMap address={address} height={260} flush /> : null}
 
-          <OrderInfoCard title="Entregar a">
-            <Row Icon={User}><Text style={s.primary}>{shortCustomerName(order.customer_name)}</Text></Row>
+          <OrderInfoCard title="Cliente">
+            <Row Icon={User}><Text style={s.primary}>{String(order.customer_name || '').trim() || 'Cliente'}</Text></Row>
+            {order.customer_phone ? <Row Icon={Phone}><Text style={s.primary} selectable>{order.customer_phone}</Text></Row> : null}
             <Row Icon={MapPin} last={!order.delivery_notes}>
               <Text style={s.primary}>{address || 'Dirección no especificada'}</Text>
             </Row>
@@ -95,13 +96,15 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
             <ContactButtons order={order} />
           </OrderInfoCard>
 
-          {collect > 0 && <View style={s.collect} accessible accessibilityLabel={`Cobrar ${fmtMoney(collect)} al entregar`}>
-            <Banknote size={22} color="#8A5300" />
+          <View style={[s.collect, !collect && s.paid]} accessible
+            accessibilityLabel={`Total del pedido ${fmtMoney(order.total)}. ${collect ? `Cobrar ${fmtMoney(collect)} al entregar` : 'Pagado'}`}>
+            {collect ? <Banknote size={22} color="#8A5300" /> : <CircleCheck size={22} color="#187A3D" />}
             <View style={{ flex: 1 }}>
-              <Text style={s.collectLabel}>Cobrar al entregar</Text>
-              <Text style={s.collectValue}>{fmtMoney(collect)}</Text>
+              <Text style={[s.collectLabel, !collect && { color: '#187A3D' }]}>{collect ? 'Cobrar al entregar' : 'Pagado'}</Text>
+              <Text style={s.collectValue}>{fmtMoney(collect || order.total)}</Text>
             </View>
-          </View>}
+            {collect && collect !== Math.round(Number(order.total) || 0) ? <Text style={s.totalNote}>Total {fmtMoney(order.total)}</Text> : null}
+          </View>
 
           <OrderInfoCard title={`Productos · ${count}`}>
             {items.map((item, index) => <View key={item.key} style={[s.item, index < items.length - 1 && s.divider]}>
@@ -137,6 +140,8 @@ const s = StyleSheet.create({
   contactText: { fontSize: 15, fontWeight: '600', color: '#111' },
   collect: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 12, backgroundColor: '#FFF4E0', marginBottom: 16 },
   collectLabel: { fontSize: 13, fontWeight: '600', color: '#8A5300' },
+  paid: { backgroundColor: '#E8F5EC' },
+  totalNote: { fontSize: 13, color: '#6E6E73' },
   collectValue: { fontSize: 24, fontWeight: '700', color: '#000', fontVariant: ['tabular-nums'] },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   qty: { minWidth: 30, height: 30, borderRadius: 9, paddingHorizontal: 6, backgroundColor: SCREEN_BACKGROUND, alignItems: 'center', justifyContent: 'center' },
