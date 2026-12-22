@@ -5,12 +5,16 @@
   },
   "build": {
     "preview": {
-      "android": { "buildType": "apk" },
+      "android": {
+        "buildType": "apk"
+      },
       "distribution": "internal",
-      "environment": "preview"
+      "environment": "production"
     },
     "production": {
-      "android": { "buildType": "app-bundle" },
+      "android": {
+        "buildType": "app-bundle"
+      },
       "autoIncrement": true,
       "environment": "production"
     }
