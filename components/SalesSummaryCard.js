@@ -7,6 +7,7 @@ import { fmtMoney } from '../lib/store';
 import { Bone, SkeletonSlot } from './Skeleton';
 import { dateKey, localDate } from '../lib/dateRange';
 import { seriesPointLabel } from './DashboardAnalytics';
+import { smoothPath } from '../lib/chart';
 
 const CHART_HEIGHT = 64;
 const UP = { color: '#1B7F3B', background: '#E6F4EA', Icon: ArrowUpRight };
@@ -18,24 +19,6 @@ export function periodDelta(current, previous) {
   if (!(previous > 0)) return null;
   const percent = Math.round(((current - previous) / previous) * 100);
   return { percent, tone: percent > 0 ? UP : percent < 0 ? DOWN : FLAT };
-}
-
-// Curva suave (Catmull-Rom → Bézier) para el área de tendencia.
-function smoothPath(points) {
-  if (points.length < 2) return '';
-  let d = `M${points[0].x},${points[0].y}`;
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const p0 = points[i - 1] || points[i];
-    const p1 = points[i];
-    const p2 = points[i + 1];
-    const p3 = points[i + 2] || p2;
-    const c1x = p1.x + (p2.x - p0.x) / 6;
-    const c1y = p1.y + (p2.y - p0.y) / 6;
-    const c2x = p2.x - (p3.x - p1.x) / 6;
-    const c2y = p2.y - (p3.y - p1.y) / 6;
-    d += ` C${c1x},${c1y} ${c2x},${c2y} ${p2.x},${p2.y}`;
-  }
-  return d;
 }
 
 function TrendChart({ days, unit }) {

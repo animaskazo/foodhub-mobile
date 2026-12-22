@@ -9,7 +9,8 @@ import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { fmtMoney, getOrderById, peekMyStore } from '../lib/store';
 import DriverOrderSheet from '../components/DriverOrderSheet';
 import { DeliveredRow } from '../components/DriverOrderCard';
-import { driverDaySummary } from '../lib/delivery';
+import { driverDaySummary, weekDeliveries } from '../lib/delivery';
+import DriverWeekChart from '../components/DriverWeekChart';
 import { getDriverDay, peekDriverDay } from '../lib/driverMode';
 import { useOrdersRealtime } from '../lib/useOrdersRealtime';
 
@@ -68,6 +69,8 @@ export default function DriverHomeScreen({ active, onProfile, onOpenDeliveries }
           <Text style={s.heroValue}>{summary.deliveredCount}</Text>
           <Text style={s.heroSub}>{todayLabel()} · {fmtMoney(summary.deliveredTotal)} en pedidos</Text>
         </View>
+        {/* Curva de la semana: 20 % del alto de la pantalla. */}
+        <DriverWeekChart days={weekDeliveries(day.week || [])} />
 
         <View style={s.kpis}>
           <Kpi label="Por tomar" value={String(summary.waiting)} />

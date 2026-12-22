@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { amountToCollect, canDeliver, groupDriverReady, waitingLabel, elapsedLabel, deliveryPhotoPath, driverItems, shortCustomerName, driverDaySummary, driverStep, driverTabOf, isOwnDelivery, visibleToDriver } from '../lib/delivery.js';
+import { amountToCollect, canDeliver, groupDriverReady, waitingLabel, elapsedLabel, weekDeliveries, deliveryPhotoPath, driverItems, shortCustomerName, driverDaySummary, driverStep, driverTabOf, isOwnDelivery, visibleToDriver } from '../lib/delivery.js';
 
 test('solo el reparto propio cuenta para el repartidor', () => {
   assert.equal(isOwnDelivery({ delivery_type: 'delivery', delivery_provider: 'own' }), true);
@@ -102,4 +102,19 @@ test('tiempo transcurrido desde una fecha', () => {
   const now = Date.parse('2026-12-22T12:00:00Z');
   assert.equal(elapsedLabel('2026-12-22T11:52:00Z', now), 'hace 8 min');
   assert.equal(elapsedLabel(null, now), '');
+});
+
+test('entregas de la semana: 7 días, hoy al final', () => {
+  const now = new Date(2026, 11, 22, 15, 0);
+  const week = weekDeliveries([
+    new Date(2026, 11, 22, 10).toISOString(),
+    new Date(2026, 11, 22, 12).toISOString(),
+    new Date(2026, 11, 16, 9).toISOString(),
+    new Date(2026, 11, 10, 9).toISOString(),
+    'basura',
+  ], now);
+  assert.equal(week.length, 7);
+  assert.deepEqual(week.map(d => d.count), [1, 0, 0, 0, 0, 0, 2]);
+  assert.equal(week[6].today, true);
+  assert.equal(week[6].label, 'M');
 });
