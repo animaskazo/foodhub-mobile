@@ -22,14 +22,6 @@ function usePressScale() {
   return { scale, reduceMotion, pressIn: () => to(0.98), pressOut: () => to(1) };
 }
 
-// "Ana Pérez · $12.990" y, si falta pagar, "Cobrar $12.990" en naranja.
-function Money({ order, style }) {
-  const collect = amountToCollect(order);
-  return <Text style={style} numberOfLines={1}>
-    {String(order.customer_name || '').trim() || 'Cliente'} · <Text style={s.total}>{fmtMoney(order.total)}</Text>
-    {collect > 0 ? <Text style={s.collect}>  Cobrar {fmtMoney(collect)}</Text> : null}
-  </Text>;
-}
 
 // Entregado: fila simple (cliente, dirección, hora y total) que abre el detalle.
 // La misma fila en Repartos → Entregados y en Resumen → Entregados hoy.
@@ -95,13 +87,13 @@ function OnTheWayCard({ order, onPress }) {
 }
 
 // "Por cobrar $X" en naranja o "Pagado $X" en verde.
-function PayLine({ order }) {
+function PayLine({ order, small = false }) {
   const collect = amountToCollect(order);
   const due = collect > 0;
   const Icon = due ? Banknote : CircleCheck;
-  return <View style={s.mineLine}>
-    <Icon size={16} color={due ? '#B25E00' : '#248A3D'} strokeWidth={2.2} />
-    <Text style={[s.minePay, { color: due ? '#B25E00' : '#248A3D' }]} numberOfLines={1}>
+  return <View style={[s.mineLine, small && s.payLineSmall]}>
+    <Icon size={small ? 13 : 16} color={due ? '#B25E00' : '#248A3D'} strokeWidth={2.4} />
+    <Text style={[small ? s.payTextSmall : s.minePay, { color: due ? '#B25E00' : '#248A3D' }]} numberOfLines={1}>
       {due ? 'Por cobrar' : 'Pagado'} <Text style={s.minePayAmount}>{fmtMoney(due ? collect : order.total)}</Text>
     </Text>
   </View>;
@@ -131,7 +123,8 @@ function FreeCard({ order, onPress, onOrderUpdated }) {
       style={({ pressed }) => [s.freeBody, pressed && press.reduceMotion && { opacity: 0.7 }]}>
       <Text style={s.freeWait} numberOfLines={1}>Listo · {waitingLabel(order)}</Text>
       <Text style={s.freeAddress} numberOfLines={2}>{address}</Text>
-      <Money order={order} style={s.freeMeta} />
+      <Text style={s.freeMeta} numberOfLines={1}>{String(order.customer_name || '').trim() || 'Cliente'}</Text>
+      <PayLine order={order} small />
     </Pressable>
     {onOrderUpdated && <Pressable onPress={take} disabled={taking} hitSlop={8} accessibilityRole="button"
       accessibilityLabel={`Tomar el pedido ${order.order_number}`} accessibilityState={{ busy: taking, disabled: taking }}
@@ -160,8 +153,6 @@ const s = StyleSheet.create({
   rowTime: { fontSize: 15, fontWeight: '600', color: '#111', fontVariant: ['tabular-nums'] },
   rowTotal: { fontSize: 13, color: '#6E6E73', marginTop: 2, fontVariant: ['tabular-nums'] },
 
-  total: { fontWeight: '600', color: '#111', fontVariant: ['tabular-nums'] },
-  collect: { fontWeight: '700', color: '#B25E00', fontVariant: ['tabular-nums'] },
 
   // En camino (destacado)
   mine: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 2, borderColor: ACCENT_BLUE, marginBottom: 12 },
@@ -185,6 +176,8 @@ const s = StyleSheet.create({
   freeBody: { flex: 1, paddingLeft: 16, paddingVertical: 14 },
   freeWait: { fontSize: 12, fontWeight: '600', color: '#8E8E93', letterSpacing: 0.1 },
   freeAddress: { fontSize: 16, lineHeight: 21, fontWeight: '600', color: '#000', letterSpacing: -0.3, marginTop: 3 },
+  payLineSmall: { gap: 5, marginTop: 4 },
+  payTextSmall: { flex: 1, fontSize: 13, fontWeight: '600', letterSpacing: -0.1 },
   freeMeta: { fontSize: 13, color: '#6E6E73', marginTop: 3 },
   takeButton: { minWidth: 76, height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' },
   takeText: { color: '#fff', fontSize: 15, fontWeight: '600', letterSpacing: -0.2 },
