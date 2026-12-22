@@ -78,6 +78,14 @@
             }
           ]
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "# Expo Modules v2: R8 quitaba el constructor de la lista generada y la app se cerraba al abrir (Cannot find native module 'ExpoCrypto').\n-keep class expo.modules.ExpoModulesV2ModuleList { *; }\n-keep class * implements expo.modules.v2.ExpoModulesV2Provider { *; }\n-keep class * extends io.github.expo.modules.v2.Module { *; }\n-keep class expo.modules.ExpoModulesPackageList { *; }"
+          }
+        }
       ]
     ],
     "scheme": "foodhub-mobile",
