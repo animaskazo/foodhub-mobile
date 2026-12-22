@@ -16,7 +16,7 @@ import { paymentDetailsText } from '../lib/orderDetailPresentation';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { fmtMoney, peekMyStore } from '../lib/store';
 import { whatsappChatUrl } from '../lib/whatsapp';
-import { amountToCollect, driverItems } from '../lib/delivery';
+import { amountToCollect, driverItems, orderNumberLabel } from '../lib/delivery';
 
 const time = iso => new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
 
@@ -128,7 +128,7 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
 
   return <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
     <View style={s.container}>
-      <ScreenHeader title={order.order_number || 'Pedido'} subtitle={status} onClose={onClose} />
+      <ScreenHeader title={orderNumberLabel(order)} subtitle={status} onClose={onClose} />
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         {/* Misma estructura en todos los estados: (mapa) · Cliente · Pago · Productos (· Entrega). */}
         {!delivered && address ? <DeliveryMap address={address} height={260} flush /> : null}

@@ -4,7 +4,7 @@ import { ArrowRight, Banknote, Bike, Check, ChevronRight, CircleCheck, User } fr
 import * as Haptics from 'expo-haptics';
 import { fmtMoney } from '../lib/store';
 import { ACCENT_BLUE } from '../lib/colors';
-import { amountToCollect, elapsedLabel, waitingLabel } from '../lib/delivery';
+import { amountToCollect, elapsedLabel, orderNumberLabel, waitingLabel } from '../lib/delivery';
 import { takeOrder } from '../lib/driverMode';
 import { useReduceMotion } from './PinPad';
 
@@ -30,7 +30,7 @@ export function DeliveredRow({ order, onPress, loading = false }) {
   const address = String(order.delivery_address || '').trim();
   const pending = amountToCollect(order) > 0;
   return <Pressable onPress={onPress} accessibilityRole="button"
-    accessibilityLabel={`Entregado. ${name}, ${address}, a las ${time(order.delivered_at || order.created_at)}, ${fmtMoney(order.total)}${pending ? ', pago pendiente' : ''}`}
+    accessibilityLabel={`Pedido ${orderNumberLabel(order)}, entregado. ${name}, ${address}, a las ${time(order.delivered_at || order.created_at)}, ${fmtMoney(order.total)}${pending ? ', pago pendiente' : ''}`}
     accessibilityHint="Abre el detalle"
     style={({ pressed }) => [s.row, pressed && s.rowPressed]}>
     {/* Estado de un vistazo: check verde (entregado y pagado) o billete naranja (falta el pago). */}
@@ -38,8 +38,8 @@ export function DeliveredRow({ order, onPress, loading = false }) {
       {pending ? <Banknote size={17} color="#B25E00" strokeWidth={2.4} /> : <Check size={18} color="#1E8E3E" strokeWidth={3} />}
     </View>
     <View style={{ flex: 1 }}>
-      <Text style={s.rowTitle} numberOfLines={1}>{name}</Text>
-      <Text style={s.rowSub} numberOfLines={1}>{address || 'Sin dirección'}</Text>
+      <Text style={s.rowTitle} numberOfLines={1}>{orderNumberLabel(order)}</Text>
+      <Text style={s.rowSub} numberOfLines={1}>{[String(order.customer_name || '').trim(), address].filter(Boolean).join(' · ') || 'Sin dirección'}</Text>
     </View>
     <View style={s.rowEnd}>
       <Text style={s.rowTime}>{time(order.delivered_at || order.created_at)}</Text>
@@ -59,7 +59,7 @@ function OnTheWayCard({ order, onPress }) {
   const since = elapsedLabel(order.picked_up_at);
   return <Animated.View style={[s.mine, { transform: [{ scale: press.scale }] }]}>
     <Pressable onPress={onPress} onPressIn={press.pressIn} onPressOut={press.pressOut} accessibilityRole="button"
-      accessibilityLabel={`En camino${since ? `, tomado ${since}` : ''}. ${address}. ${order.customer_name || 'Cliente'}, total ${fmtMoney(order.total)}`}
+      accessibilityLabel={`Pedido ${orderNumberLabel(order)}, en camino${since ? `, tomado ${since}` : ''}. ${address}. ${order.customer_name || 'Cliente'}, total ${fmtMoney(order.total)}`}
       accessibilityHint="Abre la entrega con el mapa"
       style={({ pressed }) => [s.mineBody, pressed && press.reduceMotion && { opacity: 0.7 }]}>
       <View style={s.mineHeader}>
@@ -67,8 +67,9 @@ function OnTheWayCard({ order, onPress }) {
           <Bike size={14} color="#fff" strokeWidth={2.4} />
           <Text style={s.mineTagText}>En camino</Text>
         </View>
-        <Text style={s.mineSince} numberOfLines={1}>{since ? `Tomado ${since}` : order.order_number}</Text>
+        <Text style={s.mineSince} numberOfLines={1}>{since ? `Tomado ${since}` : ''}</Text>
       </View>
+      <Text style={s.mineNumber} numberOfLines={1}>{orderNumberLabel(order)}</Text>
       <Text style={s.mineAddress} numberOfLines={2}>{address}</Text>
       {/* Cliente y pago, uno debajo del otro. */}
       <View style={s.mineInfo}>
@@ -118,16 +119,19 @@ function FreeCard({ order, onPress, onOrderUpdated }) {
   };
   return <Animated.View style={[s.free, { transform: [{ scale: press.scale }] }]}>
     <Pressable onPress={onPress} onPressIn={press.pressIn} onPressOut={press.pressOut} accessibilityRole="button"
-      accessibilityLabel={`Listo ${waitingLabel(order)}. ${address}. ${order.customer_name || 'Cliente'}, total ${fmtMoney(order.total)}`}
+      accessibilityLabel={`Pedido ${orderNumberLabel(order)}, listo ${waitingLabel(order)}. ${address}. ${order.customer_name || 'Cliente'}, total ${fmtMoney(order.total)}`}
       accessibilityHint="Abre el detalle con el mapa"
       style={({ pressed }) => [s.freeBody, pressed && press.reduceMotion && { opacity: 0.7 }]}>
-      <Text style={s.freeWait} numberOfLines={1}>Listo · {waitingLabel(order)}</Text>
+      <View style={s.freeHeader}>
+        <Text style={s.freeNumber} numberOfLines={1}>{orderNumberLabel(order)}</Text>
+        <Text style={s.freeWait} numberOfLines={1}>Listo · {waitingLabel(order)}</Text>
+      </View>
       <Text style={s.freeAddress} numberOfLines={2}>{address}</Text>
       <Text style={s.freeMeta} numberOfLines={1}>{String(order.customer_name || '').trim() || 'Cliente'}</Text>
       <PayLine order={order} small />
     </Pressable>
     {onOrderUpdated && <Pressable onPress={take} disabled={taking} hitSlop={8} accessibilityRole="button"
-      accessibilityLabel={`Tomar el pedido ${order.order_number}`} accessibilityState={{ busy: taking, disabled: taking }}
+      accessibilityLabel={`Tomar el pedido ${orderNumberLabel(order)}`} accessibilityState={{ busy: taking, disabled: taking }}
       style={({ pressed }) => [s.takeButton, pressed && { opacity: 0.75 }, taking && { opacity: 0.6 }]}>
       {taking ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.takeText}>Tomar</Text>}
     </Pressable>}
@@ -147,7 +151,7 @@ const s = StyleSheet.create({
   rowPressed: { backgroundColor: '#EDEDEA' },
   rowBadge: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#E3F5E8', alignItems: 'center', justifyContent: 'center' },
   rowBadgePending: { backgroundColor: '#FFF1DE' },
-  rowTitle: { fontSize: 16, fontWeight: '600', color: '#111', letterSpacing: -0.3 },
+  rowTitle: { fontSize: 16, fontWeight: '700', color: '#111', letterSpacing: -0.3, fontVariant: ['tabular-nums'] },
   rowSub: { fontSize: 13, color: '#6E6E73', marginTop: 2 },
   rowEnd: { alignItems: 'flex-end' },
   rowTime: { fontSize: 15, fontWeight: '600', color: '#111', fontVariant: ['tabular-nums'] },
@@ -161,7 +165,8 @@ const s = StyleSheet.create({
   mineTag: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 26, paddingHorizontal: 10, borderRadius: 13, backgroundColor: ACCENT_BLUE },
   mineTagText: { color: '#fff', fontSize: 13, fontWeight: '700', letterSpacing: -0.1 },
   mineSince: { flex: 1, textAlign: 'right', fontSize: 13, color: '#6E6E73' },
-  mineAddress: { fontSize: 21, lineHeight: 26, fontWeight: '700', color: '#000', letterSpacing: -0.5, marginTop: 12 },
+  mineNumber: { fontSize: 24, lineHeight: 29, fontWeight: '700', color: '#000', letterSpacing: -0.6, marginTop: 12, fontVariant: ['tabular-nums'] },
+  mineAddress: { fontSize: 17, lineHeight: 22, fontWeight: '600', color: '#111', letterSpacing: -0.3, marginTop: 2 },
   mineInfo: { gap: 6, marginTop: 10 },
   mineLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   mineName: { flex: 1, fontSize: 16, fontWeight: '500', color: '#111', letterSpacing: -0.3 },
@@ -174,8 +179,10 @@ const s = StyleSheet.create({
   // Por tomar (compacta)
   free: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 16, marginBottom: 8, paddingRight: 14 },
   freeBody: { flex: 1, paddingLeft: 16, paddingVertical: 14 },
-  freeWait: { fontSize: 12, fontWeight: '600', color: '#8E8E93', letterSpacing: 0.1 },
-  freeAddress: { fontSize: 16, lineHeight: 21, fontWeight: '600', color: '#000', letterSpacing: -0.3, marginTop: 3 },
+  freeHeader: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  freeNumber: { fontSize: 19, lineHeight: 24, fontWeight: '700', color: '#000', letterSpacing: -0.4, fontVariant: ['tabular-nums'] },
+  freeWait: { flex: 1, fontSize: 12, fontWeight: '600', color: '#8E8E93', letterSpacing: 0.1 },
+  freeAddress: { fontSize: 15, lineHeight: 20, fontWeight: '500', color: '#111', letterSpacing: -0.2, marginTop: 2 },
   payLineSmall: { gap: 5, marginTop: 4 },
   payTextSmall: { flex: 1, fontSize: 13, fontWeight: '600', letterSpacing: -0.1 },
   freeMeta: { fontSize: 13, color: '#6E6E73', marginTop: 3 },

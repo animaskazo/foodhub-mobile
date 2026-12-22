@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { amountToCollect, canDeliver, groupDriverReady, waitingLabel, elapsedLabel, weekDeliveries, deliveryPhotoPath, driverItems, shortCustomerName, driverDaySummary, driverStep, driverTabOf, isOwnDelivery, visibleToDriver } from '../lib/delivery.js';
+import { amountToCollect, canDeliver, groupDriverReady, waitingLabel, elapsedLabel, weekDeliveries, orderNumberLabel, deliveryPhotoPath, driverItems, shortCustomerName, driverDaySummary, driverStep, driverTabOf, isOwnDelivery, visibleToDriver } from '../lib/delivery.js';
 
 test('solo el reparto propio cuenta para el repartidor', () => {
   assert.equal(isOwnDelivery({ delivery_type: 'delivery', delivery_provider: 'own' }), true);
@@ -117,4 +117,12 @@ test('entregas de la semana: 7 días, hoy al final', () => {
   assert.deepEqual(week.map(d => d.count), [1, 0, 0, 0, 0, 0, 2]);
   assert.equal(week[6].today, true);
   assert.equal(week[6].label, 'M');
+});
+
+test('número del pedido sin el canal', () => {
+  assert.equal(orderNumberLabel({ order_number: 'online#0222' }), '#0222');
+  assert.equal(orderNumberLabel({ order_number: 'wsp#1055' }), '#1055');
+  assert.equal(orderNumberLabel({ order_number: '#0308' }), '#0308');
+  assert.equal(orderNumberLabel({ order_number: 'ABC' }), 'ABC');
+  assert.equal(orderNumberLabel({}), 'Pedido');
 });
