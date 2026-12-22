@@ -98,12 +98,9 @@ function FullMap({ coordinates, address, onClose }) {
 
 // Vista previa fija dentro del pedido (no roba el scroll). Al tocarla se abre el
 // mapa completo, que sí se puede mover.
-function MapPreview({ address, height, flush, open: openProp, onOpenChange }) {
+function MapPreview({ address, height, flush }) {
   const [result, setResult] = useState(null);
-  const [openLocal, setOpenLocal] = useState(false);
-  // Abierto desde afuera (botón "Ver ubicación") o tocando la vista previa.
-  const open = openProp ?? openLocal;
-  const setOpen = onOpenChange ?? setOpenLocal;
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     let mounted = true;
     geocodeAsync(address).then(locations => {
@@ -114,11 +111,6 @@ function MapPreview({ address, height, flush, open: openProp, onOpenChange }) {
   }, [address]);
 
   const coordinates = result?.coordinates;
-  useEffect(() => {
-    if (!open || !result?.error) return;
-    onOpenChange?.(false);
-    Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`).catch(() => {});
-  }, [open, result, address, onOpenChange]);
   return <>
     <Pressable onPress={() => coordinates && setOpen(true)} disabled={!coordinates} style={[s.map, height && { height }, flush && s.flush]}
       accessibilityRole={coordinates ? 'button' : 'image'}
@@ -141,10 +133,10 @@ function MapPreview({ address, height, flush, open: openProp, onOpenChange }) {
   </>;
 }
 
-export default function DeliveryMap({ address, height, flush = false, open, onOpenChange }) {
+export default function DeliveryMap({ address, height, flush = false }) {
   const value = String(address || '').trim();
   if (!value || Number.parseInt(String(Platform.Version), 10) < 17) return null;
-  return <MapPreview key={value} address={value} height={height} flush={flush} open={open} onOpenChange={onOpenChange} />;
+  return <MapPreview key={value} address={value} height={height} flush={flush} />;
 }
 
 const s = StyleSheet.create({
