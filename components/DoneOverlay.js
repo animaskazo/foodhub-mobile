@@ -8,7 +8,7 @@ const FILL = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 };
 
 // Confirmación a pantalla completa: desenfoca el contenido y muestra un check con
 // un resorte corto (§13). Bloquea toques mientras se ve y avisa al terminar.
-export default function DoneOverlay({ visible, label = 'Guardado', onDone, hold = 750 }) {
+export default function DoneOverlay({ visible, label = 'Guardado', onDone, hold = 750, color = '#000', intensity = 40 }) {
   const reduceMotion = useReduceMotion();
   const [fade] = useState(() => new Animated.Value(0));
   const [pop] = useState(() => new Animated.Value(0.6));
@@ -29,9 +29,9 @@ export default function DoneOverlay({ visible, label = 'Guardado', onDone, hold 
 
   if (!visible) return null;
   return <Animated.View style={[FILL, { opacity: fade }]} pointerEvents="auto" accessibilityViewIsModal>
-    <BlurView intensity={40} tint="light" style={FILL} />
+    <BlurView intensity={intensity} tint="light" style={FILL} />
     <View style={[FILL, s.center]}>
-      <Animated.View style={[s.badge, { transform: [{ scale: pop }] }]}>
+      <Animated.View style={[s.badge, { backgroundColor: color, shadowColor: color, transform: [{ scale: pop }] }]}>
         <Check size={44} color="#fff" strokeWidth={3} />
       </Animated.View>
       <Text style={s.label}>{label}</Text>

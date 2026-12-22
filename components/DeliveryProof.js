@@ -15,7 +15,9 @@ const time = iso => new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit',
 
 // Repartidor: botón principal del detalle. Primero "Tomar pedido" (queda a su nombre)
 // y después "Marcar entregado", que pide la foto de la entrega. Sin foto no se marca.
-export function DeliverAction({ order, onOrderUpdated }) {
+// onDelivered: el detalle muestra la confirmación (check con fondo desenfocado),
+// porque al quedar entregado este botón deja de mostrarse.
+export function DeliverAction({ order, onOrderUpdated, onDelivered }) {
   const driverId = peekDriverId();
   const [busy, setBusy] = useState(null); // 'take' | 'photo' | 'saving'
   const [error, setError] = useState('');
@@ -43,8 +45,11 @@ export function DeliverAction({ order, onOrderUpdated }) {
       const photo = await captureDeliveryPhoto();
       if (!photo) { setBusy(null); return; }
       setBusy('saving');
-      onOrderUpdated(await deliverOrder(order, photo));
+      const saved = await deliverOrder(order, photo);
       setBusy(null);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      if (onDelivered) { onDelivered(); onOrderUpdated(saved); return; }
+      onOrderUpdated(saved);
       setDone('Entregado');
     } catch (err) { fail(err); }
   };

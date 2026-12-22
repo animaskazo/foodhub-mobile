@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ArrowRight, Bike, ChevronRight } from 'lucide-react-native';
+import { ArrowRight, Banknote, Bike, ChevronRight, CircleCheck, User } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { fmtMoney } from '../lib/store';
 import { ACCENT_BLUE } from '../lib/colors';
@@ -74,13 +74,33 @@ function OnTheWayCard({ order, onPress }) {
         <Text style={s.mineSince} numberOfLines={1}>{since ? `Tomado ${since}` : order.order_number}</Text>
       </View>
       <Text style={s.mineAddress} numberOfLines={2}>{address}</Text>
-      <Money order={order} style={s.mineMeta} />
+      {/* Cliente y pago, uno debajo del otro. */}
+      <View style={s.mineInfo}>
+        <View style={s.mineLine}>
+          <User size={16} color="#6E6E73" strokeWidth={2.2} />
+          <Text style={s.mineName} numberOfLines={1}>{String(order.customer_name || '').trim() || 'Cliente'}</Text>
+        </View>
+        <PayLine order={order} />
+      </View>
       <View style={s.mineCta}>
         <Text style={s.mineCtaText}>Continuar entrega</Text>
         <ArrowRight size={18} color="#fff" strokeWidth={2.4} />
       </View>
     </Pressable>
   </Animated.View>;
+}
+
+// "Por cobrar $X" en naranja o "Pagado $X" en verde.
+function PayLine({ order }) {
+  const collect = amountToCollect(order);
+  const due = collect > 0;
+  const Icon = due ? Banknote : CircleCheck;
+  return <View style={s.mineLine}>
+    <Icon size={16} color={due ? '#B25E00' : '#248A3D'} strokeWidth={2.2} />
+    <Text style={[s.minePay, { color: due ? '#B25E00' : '#248A3D' }]} numberOfLines={1}>
+      {due ? 'Por cobrar' : 'Pagado'} <Text style={s.minePayAmount}>{fmtMoney(due ? collect : order.total)}</Text>
+    </Text>
+  </View>;
 }
 
 // Por tomar: tarjeta plana y compacta. La dirección manda; debajo, cliente y total;
@@ -146,7 +166,11 @@ const s = StyleSheet.create({
   mineTagText: { color: '#fff', fontSize: 13, fontWeight: '700', letterSpacing: -0.1 },
   mineSince: { flex: 1, textAlign: 'right', fontSize: 13, color: '#6E6E73' },
   mineAddress: { fontSize: 21, lineHeight: 26, fontWeight: '700', color: '#000', letterSpacing: -0.5, marginTop: 12 },
-  mineMeta: { fontSize: 15, color: '#3A3A3C', marginTop: 6 },
+  mineInfo: { gap: 6, marginTop: 10 },
+  mineLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  mineName: { flex: 1, fontSize: 16, fontWeight: '500', color: '#111', letterSpacing: -0.3 },
+  minePay: { flex: 1, fontSize: 16, fontWeight: '600', letterSpacing: -0.3 },
+  minePayAmount: { fontWeight: '700', fontVariant: ['tabular-nums'] },
   mineCta: { minHeight: 48, marginTop: 14, borderRadius: 14, backgroundColor: ACCENT_BLUE,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   mineCtaText: { color: '#fff', fontSize: 16, fontWeight: '600', letterSpacing: -0.3 },

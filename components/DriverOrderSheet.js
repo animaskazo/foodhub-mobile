@@ -10,6 +10,7 @@ import OrderInfoCard from './OrderInfoCard';
 import WhatsAppIcon from './WhatsAppIcon';
 import PhotoViewer from './PhotoViewer';
 import { DeliverAction } from './DeliveryProof';
+import DoneOverlay from './DoneOverlay';
 import OrderPaymentSheet from './OrderPaymentSheet';
 import { paymentDetailsText } from '../lib/orderDetailPresentation';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
@@ -130,6 +131,8 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
   const insets = useSafeAreaInsets();
   const [photoOpen, setPhotoOpen] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [celebrate, setCelebrate] = useState(false);
+  const [endCelebrate] = useState(() => () => setCelebrate(false));
   const [mapOpen, setMapOpen] = useState(false);
   if (!order) return null;
   const delivered = order.status === 'delivered';
@@ -199,8 +202,10 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
         </>}
       </ScrollView>
       {!delivered && <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <DeliverAction order={order} onOrderUpdated={onOrderUpdated} />
+        <DeliverAction order={order} onOrderUpdated={onOrderUpdated} onDelivered={() => setCelebrate(true)} />
       </View>}
+      {/* Entregado: check al centro sobre todo el detalle desenfocado. */}
+      <DoneOverlay visible={celebrate} label="Entregado" color="#34C759" intensity={60} hold={1100} onDone={endCelebrate} />
     </View>
   </Modal>;
 }
