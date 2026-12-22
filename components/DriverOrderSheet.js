@@ -202,7 +202,7 @@ export default function DriverOrderSheet({ order, onClose, onOrderUpdated }) {
         </>}
       </ScrollView>
       {!delivered && <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <DeliverAction order={order} onOrderUpdated={onOrderUpdated} onDelivered={() => setCelebrate(true)} />
+        <DeliverAction order={order} onOrderUpdated={onOrderUpdated} onDelivered={() => setCelebrate(true)} onNeedPayment={() => setPaying(true)} />
       </View>}
       {/* Entregado: check al centro sobre todo el detalle desenfocado. */}
       <DoneOverlay visible={celebrate} label="Entregado" color="#34C759" intensity={60} hold={1100} onDone={endCelebrate} />

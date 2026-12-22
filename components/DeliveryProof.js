@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Bike, Camera, Maximize2 } from 'lucide-react-native';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { BUTTON_PRIMARY } from '../lib/buttonTheme';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { driverStep, isOwnDelivery } from '../lib/delivery';
-import { captureDeliveryPhoto, deliverOrder, peekDriverId, takeOrder } from '../lib/driverMode';
+import { captureDeliveryPhoto, deliverOrder, peekDriverId, pendingPayment, takeOrder } from '../lib/driverMode';
+import { fmtMoney } from '../lib/store';
 import DoneOverlay from './DoneOverlay';
 import PhotoViewer from './PhotoViewer';
 import OrderInfoCard from './OrderInfoCard';
@@ -17,7 +18,8 @@ const time = iso => new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit',
 // y después "Marcar entregado", que pide la foto de la entrega. Sin foto no se marca.
 // onDelivered: el detalle muestra la confirmación (check con fondo desenfocado),
 // porque al quedar entregado este botón deja de mostrarse.
-export function DeliverAction({ order, onOrderUpdated, onDelivered }) {
+// onNeedPayment: si falta pagar, no se puede marcar entregado; abre Registrar pago.
+export function DeliverAction({ order, onOrderUpdated, onDelivered, onNeedPayment }) {
   const driverId = peekDriverId();
   const [busy, setBusy] = useState(null); // 'take' | 'photo' | 'saving'
   const [error, setError] = useState('');
@@ -42,6 +44,14 @@ export function DeliverAction({ order, onOrderUpdated, onDelivered }) {
   const deliver = async () => {
     setError(''); setBusy('photo');
     try {
+      const due = await pendingPayment(order);
+      if (due > 0) {
+        setBusy(null);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+        Alert.alert('Falta registrar el pago', `Quedan ${fmtMoney(due)} por cobrar. Registra el pago antes de marcar el pedido como entregado.`,
+          onNeedPayment ? [{ text: 'Cancelar', style: 'cancel' }, { text: 'Registrar pago', onPress: onNeedPayment }] : [{ text: 'OK' }]);
+        return;
+      }
       const photo = await captureDeliveryPhoto();
       if (!photo) { setBusy(null); return; }
       setBusy('saving');
@@ -67,7 +77,7 @@ export function DeliverAction({ order, onOrderUpdated, onDelivered }) {
       <Text style={s.buttonText}>{label}</Text>
     </Pressable>}
     <Text style={[s.hint, error && s.error]} accessibilityLiveRegion="polite">
-      {error || (taking ? 'Queda a tu nombre y deja de verse para los demás repartidores.' : 'Toma una foto del pedido entregado como comprobante.')}
+      {error || (taking ? 'Queda a tu nombre y deja de verse para los demás repartidores.' : 'Con el pago registrado, toma una foto del pedido entregado como comprobante.')}
     </Text>
     <Modal visible={!!done} transparent animationType="none" presentationStyle="overFullScreen" statusBarTranslucent>
       <DoneOverlay visible={!!done} label={done || ''} onDone={finish} />
