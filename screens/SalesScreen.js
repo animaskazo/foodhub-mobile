@@ -359,7 +359,7 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
         scrollEventThrottle={64}
         renderItem={({ item: o }) => (
           <OrderHighlight kind={highlights[o.id]?.kind} at={highlights[o.id]?.at} reduceMotion={reduceMotion} from={newestOnTop(mode) ? 'top' : 'bottom'}>
-          {driver ? <DriverOrderCard order={o} onPress={() => setSelected(o)} /> : <DashboardOrderCard
+          {driver ? <DriverOrderCard order={o} driverId={driverId} onOrderUpdated={handleOrderUpdated} onPress={() => setSelected(o)} /> : <DashboardOrderCard
             order={o}
             prepMinutes={prepMinutes}
             onOrderUpdated={handleOrderUpdated}

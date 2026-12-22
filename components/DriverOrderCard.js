@@ -1,56 +1,124 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Banknote, ChevronRight, MapPin } from 'lucide-react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Alert, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Banknote, Bike, ChevronRight, MapPin } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
 import { fmtMoney } from '../lib/store';
-import { amountToCollect, driverItems } from '../lib/delivery';
+import { ACCENT_BLUE } from '../lib/colors';
+import { amountToCollect, driverItems, waitingLabel } from '../lib/delivery';
+import { takeOrder } from '../lib/driverMode';
+import { useReduceMotion } from './PinPad';
 
 const time = iso => new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
 
-// Tarjeta del repartidor. Antes de entregar: cliente, dirección, productos, total y
-// cobro pendiente; entregado, solo el número y la hora.
-export default function DriverOrderCard({ order, onPress }) {
+// Estado del pedido para el repartidor: color y texto. El color nunca va solo:
+// siempre lo acompaña la palabra (accesibilidad y modo de alto contraste).
+function stateOf(order, driverId) {
+  if (order.status === 'delivered') return { tone: 'done', label: `Entregado · ${time(order.delivered_at || order.created_at)}` };
+  if (driverId && order.driver_id === driverId) return { tone: 'mine', label: 'En camino' };
+  return { tone: 'free', label: `Listo · ${waitingLabel(order)}` };
+}
+const TONES = {
+  free: { dot: '#8E8E93', text: '#3A3A3C' },
+  mine: { dot: ACCENT_BLUE, text: ACCENT_BLUE },
+  done: { dot: '#1E8E3E', text: '#187A3D' },
+};
+
+// Tarjeta del repartidor (lista Listos / Entregados).
+// Jerarquía: estado y espera → a dónde va (dirección, lo más grande) → para quién →
+// qué lleva y cuánto. La acción principal vive en la misma tarjeta, junto a lo que
+// afecta: "Tomar pedido" sin abrir el detalle. Al tocar, la tarjeta se hunde un
+// poco al instante (respuesta en el press-in) y vuelve con un resorte sin rebote.
+export default function DriverOrderCard({ order, driverId, onPress, onOrderUpdated }) {
+  const reduceMotion = useReduceMotion();
+  const [scale] = useState(() => new Animated.Value(1));
+  const [taking, setTaking] = useState(false);
   const delivered = order.status === 'delivered';
+  const state = stateOf(order, driverId);
+  const tone = TONES[state.tone];
   const name = String(order.customer_name || '').trim() || 'Cliente';
+  const address = String(order.delivery_address || '').trim();
   const count = driverItems(order).reduce((sum, item) => sum + item.qty, 0);
   const collect = delivered ? 0 : amountToCollect(order);
-  const badge = delivered ? `Entregado ${time(order.delivered_at || order.created_at)}` : order.driver_id ? 'En camino' : 'Listo';
-  const label = delivered ? `Pedido ${order.order_number}, ${badge}`
-    : `Pedido ${order.order_number}, ${badge}, ${name}, ${order.delivery_address || 'sin dirección'}, ${count} productos, total ${fmtMoney(order.total)}${collect ? `, cobrar ${fmtMoney(collect)}` : ''}`;
-  return <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
-    style={({ pressed }) => [s.card, pressed && { opacity: 0.75 }]}>
-    <View style={s.top}>
-      <Text style={s.number}>{order.order_number}</Text>
-      <View style={[s.badge, !delivered && order.driver_id && s.badgeOn, delivered && s.badgeDone]}>
-        <Text style={[s.badgeText, !delivered && order.driver_id && { color: '#fff' }]}>{badge}</Text>
+  const canTake = !delivered && !order.driver_id && !!onOrderUpdated;
+
+  const press = to => {
+    if (reduceMotion) return;
+    Animated.spring(scale, { toValue: to, useNativeDriver: true, damping: 30, stiffness: 420, mass: 1 }).start();
+  };
+  const take = async () => {
+    if (taking) return;
+    setTaking(true);
+    try {
+      onOrderUpdated(await takeOrder(order));
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch (err) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+      Alert.alert('No se pudo tomar', err.message || 'Inténtalo de nuevo.');
+    } finally { setTaking(false); }
+  };
+
+  const label = delivered ? `Pedido ${order.order_number}, ${state.label}`
+    : `${state.label}. ${address || 'Sin dirección'}. ${name}. ${count} ${count === 1 ? 'producto' : 'productos'}, total ${fmtMoney(order.total)}${collect ? `, cobrar ${fmtMoney(collect)} al entregar` : ', pagado'}`;
+
+  return <Animated.View style={[s.card, { transform: [{ scale }] }]}>
+    <Pressable onPress={onPress} onPressIn={() => press(0.98)} onPressOut={() => press(1)}
+      accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Abre el detalle con el mapa"
+      style={({ pressed }) => [s.body, pressed && reduceMotion && { opacity: 0.7 }]}>
+      <View style={s.header}>
+        <View style={[s.dot, { backgroundColor: tone.dot }]} />
+        <Text style={[s.state, { color: tone.text }]} numberOfLines={1}>{state.label}</Text>
+        <Text style={s.number} numberOfLines={1}>{order.order_number}</Text>
+        <ChevronRight size={16} color="#C4C4C7" strokeWidth={2.4} />
       </View>
-      <ChevronRight size={18} color="#C4C4C7" />
-    </View>
-    {!delivered && <>
-      <Text style={s.name}>{name}</Text>
-      <View style={s.line}>
-        <MapPin size={15} color="#8E8E93" />
-        <Text style={s.address} numberOfLines={2}>{order.delivery_address || 'Dirección no especificada'}</Text>
-      </View>
-      <View style={s.line}>
-        <Text style={s.meta}>{count} {count === 1 ? 'producto' : 'productos'} · {fmtMoney(order.total)}</Text>
-        {collect > 0 && <View style={s.collect}><Banknote size={14} color="#8A5300" /><Text style={s.collectText}>Cobrar {fmtMoney(collect)}</Text></View>}
-      </View>
-    </>}
-  </Pressable>;
+
+      {!delivered && <>
+        <View style={s.where}>
+          <MapPin size={18} color="#111" strokeWidth={2.2} style={s.pin} />
+          <Text style={s.address} numberOfLines={2}>{address || 'Dirección no especificada'}</Text>
+        </View>
+        <Text style={s.name} numberOfLines={1}>{name}</Text>
+
+        <View style={s.footer}>
+          <Text style={s.meta} numberOfLines={1}>
+            {count} {count === 1 ? 'producto' : 'productos'} · <Text style={s.total}>{fmtMoney(order.total)}</Text>
+          </Text>
+          {collect > 0 ? <View style={s.collect}>
+            <Banknote size={14} color="#8A5300" strokeWidth={2.2} />
+            <Text style={s.collectText}>Cobrar {fmtMoney(collect)}</Text>
+          </View> : <Text style={s.paid}>Pagado</Text>}
+        </View>
+      </>}
+    </Pressable>
+
+    {canTake && <Pressable onPress={take} disabled={taking} accessibilityRole="button"
+      accessibilityLabel={`Tomar el pedido ${order.order_number}`} accessibilityState={{ busy: taking, disabled: taking }}
+      style={({ pressed }) => [s.take, pressed && { opacity: 0.75 }, taking && { opacity: 0.6 }]}>
+      {taking ? <ActivityIndicator color="#fff" size="small" /> : <Bike size={18} color="#fff" strokeWidth={2.2} />}
+      <Text style={s.takeText}>Tomar pedido</Text>
+    </Pressable>}
+  </Animated.View>;
 }
 
 const s = StyleSheet.create({
-  card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, marginBottom: 12, gap: 6 },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  number: { flex: 1, fontSize: 17, fontWeight: '700', color: '#000' },
-  badge: { paddingHorizontal: 10, height: 24, borderRadius: 12, backgroundColor: '#F2F2F2', justifyContent: 'center' },
-  badgeOn: { backgroundColor: '#000' },
-  badgeDone: { backgroundColor: '#E8F5EC' },
-  badgeText: { fontSize: 12, fontWeight: '600', color: '#111' },
-  name: { fontSize: 15, fontWeight: '600', color: '#111' },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  address: { flex: 1, fontSize: 14, lineHeight: 19, color: '#3A3A3C' },
-  meta: { flex: 1, fontSize: 13, color: '#6E6E73' },
-  collect: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 24, borderRadius: 12, backgroundColor: '#FFF4E0' },
-  collectText: { fontSize: 12, fontWeight: '700', color: '#8A5300' },
+  card: { backgroundColor: '#fff', borderRadius: 20, marginBottom: 12, overflow: 'hidden',
+    shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 2 } },
+  body: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  state: { flex: 1, fontSize: 13, fontWeight: '600', letterSpacing: -0.1 },
+  number: { fontSize: 13, color: '#8E8E93', fontVariant: ['tabular-nums'], maxWidth: '45%' },
+  where: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 12 },
+  pin: { marginTop: 2 },
+  address: { flex: 1, fontSize: 19, lineHeight: 24, fontWeight: '700', color: '#000', letterSpacing: -0.45 },
+  name: { fontSize: 15, lineHeight: 20, color: '#3A3A3C', marginTop: 4, marginLeft: 26 },
+  footer: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E5E5EA' },
+  meta: { flex: 1, fontSize: 14, color: '#6E6E73' },
+  total: { fontWeight: '700', color: '#000', fontVariant: ['tabular-nums'] },
+  collect: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: '#FFF4E0' },
+  collectText: { fontSize: 13, fontWeight: '700', color: '#8A5300', fontVariant: ['tabular-nums'] },
+  paid: { fontSize: 13, fontWeight: '600', color: '#187A3D' },
+  take: { minHeight: 50, marginHorizontal: 12, marginBottom: 12, borderRadius: 14, backgroundColor: '#000',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  takeText: { color: '#fff', fontSize: 16, fontWeight: '600', letterSpacing: -0.3 },
 });
