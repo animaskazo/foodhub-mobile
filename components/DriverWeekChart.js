@@ -4,18 +4,18 @@ import Svg, { Circle, Defs, LinearGradient, Path, Stop, Text as SvgText } from '
 import { ACCENT_BLUE } from '../lib/colors';
 import { seriesPoints, smoothPath } from '../lib/chart';
 
-const LABELS_HEIGHT = 22;
-const TOP = 22;     // aire para el número sobre cada punto
+const LABELS_HEIGHT = 18;
+const TOP = 18;     // aire para el número sobre cada punto
 const BOTTOM = 6;   // la línea no toca el borde
 
 // Entregas de los últimos 7 días como una curva suave con área degradada.
-// Ocupa el 20 % del alto de la pantalla (incluidas las iniciales de los días).
+// Ocupa el 12 % del alto de la pantalla (incluidas las iniciales de los días).
 // Hoy, al final, va marcado con un punto y su número en negrita.
 export default function DriverWeekChart({ days }) {
   const { height: screenHeight } = useWindowDimensions();
   const [width, setWidth] = useState(0);
-  const total = Math.round(screenHeight * 0.2);
-  const chartHeight = Math.max(60, total - LABELS_HEIGHT);
+  const total = Math.round(Math.min(120, Math.max(84, screenHeight * 0.12)));
+  const chartHeight = total - LABELS_HEIGHT;
   const inset = 14; // el primer y el último punto no quedan cortados
   const points = width ? seriesPoints(days.map(day => day.count), width - inset * 2, chartHeight, { top: TOP, bottom: BOTTOM })
     .map(point => ({ ...point, x: point.x + inset })) : [];
@@ -35,12 +35,12 @@ export default function DriverWeekChart({ days }) {
         </LinearGradient>
       </Defs>
       <Path d={`${line} L${points[points.length - 1].x},${chartHeight} L${points[0].x},${chartHeight} Z`} fill="url(#weekArea)" />
-      <Path d={line} fill="none" stroke={ACCENT_BLUE} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={line} fill="none" stroke={ACCENT_BLUE} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
       {points.map((point, index) => {
         const day = days[index];
         return <React.Fragment key={day.date.toISOString()}>
-          {day.today && <Circle cx={point.x} cy={point.y} r={5.5} fill="#fff" stroke={ACCENT_BLUE} strokeWidth={3} />}
-          <SvgText x={point.x} y={point.y - 10} textAnchor="middle" fontSize={day.today ? 14 : 12}
+          {day.today && <Circle cx={point.x} cy={point.y} r={4.5} fill="#fff" stroke={ACCENT_BLUE} strokeWidth={2.5} />}
+          <SvgText x={point.x} y={point.y - 8} textAnchor="middle" fontSize={day.today ? 13 : 11}
             fontWeight={day.today ? '700' : '500'} fill={day.today ? '#000' : '#8E8E93'}>{day.count}</SvgText>
         </React.Fragment>;
       })}
@@ -52,7 +52,7 @@ export default function DriverWeekChart({ days }) {
 }
 
 const s = StyleSheet.create({
-  wrap: { width: '100%', marginTop: 12 },
+  wrap: { width: '100%', marginTop: 4, marginBottom: 8 },
   labels: { height: LABELS_HEIGHT, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   day: { width: 20, textAlign: 'center', fontSize: 12, fontWeight: '500', color: '#8E8E93' },
   dayToday: { width: 32, marginHorizontal: -6, color: ACCENT_BLUE, fontWeight: '700' },

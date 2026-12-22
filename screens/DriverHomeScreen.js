@@ -69,7 +69,7 @@ export default function DriverHomeScreen({ active, onProfile, onOpenDeliveries }
           <Text style={s.heroValue}>{summary.deliveredCount}</Text>
           <Text style={s.heroSub}>{todayLabel()} · {fmtMoney(summary.deliveredTotal)} en pedidos</Text>
         </View>
-        {/* Curva de la semana: 20 % del alto de la pantalla. */}
+        {/* Curva de la semana, compacta (12 % del alto de la pantalla). */}
         <DriverWeekChart days={weekDeliveries(day.week || [])} />
 
         <View style={s.kpis}>
@@ -104,7 +104,7 @@ const s = StyleSheet.create({
   avatarButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: TAB_BAR_CLEARANCE + 16 },
   loading: { paddingTop: 80, alignItems: 'center' },
-  hero: { alignItems: 'center', paddingVertical: 20 },
+  hero: { alignItems: 'center', paddingTop: 12, paddingBottom: 4 },
   heroLabel: { fontSize: 15, fontWeight: '600', color: '#6E6E73' },
   heroValue: { fontSize: 64, lineHeight: 72, fontWeight: '700', color: '#000', letterSpacing: -1.5, fontVariant: ['tabular-nums'] },
   heroSub: { fontSize: 14, color: '#6E6E73', marginTop: 2, textAlign: 'center' },
