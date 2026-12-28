@@ -1,4 +1,5 @@
 import OrderInfoCard from './OrderInfoCard';
+import { lineOriginalTotal } from '../lib/discountReport';
 import OrderStateCard from './OrderStateCard';
 import OrderPaymentCard from './OrderPaymentCard';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
@@ -102,7 +103,11 @@ export default function OrderDetail({ order, onEditStatus, onOrderUpdated, onEdi
               <Text style={styles.rowName}>{it.product_name}</Text>
               <Text style={styles.rowUnit}>{fmtMoney(it.unit_price)} c/u</Text>
             </View>
-            <Text style={styles.rowTotal}>{fmtMoney(it.total_price)}</Text>
+            <View style={styles.rowAmounts}>
+              {lineOriginalTotal(it) ? <Text style={styles.rowBefore} accessibilityLabel={`Antes ${fmtMoney(lineOriginalTotal(it))}`}>{fmtMoney(lineOriginalTotal(it))}</Text> : null}
+              <Text style={styles.rowTotal}>{fmtMoney(it.total_price)}</Text>
+              {lineOriginalTotal(it) ? <Text style={styles.rowOffer}>{it.discount_source === 'category' ? 'Oferta de categoría' : 'Oferta'}</Text> : null}
+            </View>
           </View>
         ))}
       </OrderInfoCard>
@@ -235,4 +240,7 @@ const styles = StyleSheet.create({
   rowName: { fontSize: 14, fontWeight: '600', color: '#000' },
   rowUnit: { fontSize: 12, color: '#8E8E93', marginTop: 2 },
   rowTotal: { fontSize: 14, fontWeight: '700', color: '#000' },
+  rowAmounts: { alignItems: 'flex-end' },
+  rowBefore: { fontSize: 12, color: '#8E8E93', textDecorationLine: 'line-through' },
+  rowOffer: { fontSize: 11, fontWeight: '600', color: '#1E8E3E', marginTop: 1 },
 });

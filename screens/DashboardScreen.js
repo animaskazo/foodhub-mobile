@@ -1,4 +1,5 @@
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
+import { savedLineDiscount } from '../lib/cart';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import Image from '../components/SkeletonImage';
 import React, { useCallback, useMemo, useState } from 'react';
@@ -299,6 +300,7 @@ export default function DashboardScreen({ onLogout, onSell, storeName, storeLogo
           name: it.product_name,
           price: Number(it.unit_price) || 0,
           qty: it.quantity,
+          ...savedLineDiscount(it),
           image: findCachedProductImage(it.product_name),
         }))}
         title={`Pedido #${selected?.order_number || selected?.id.slice(0, 6) || ''}`}

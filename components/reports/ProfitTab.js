@@ -78,8 +78,8 @@ export default function ProfitTab({ loading, period, range, bounds, current, ord
       <Kpi loading={waiting} label="Gastos variables" value={expenses?.error || variableShare == null ? '—' : pct(variableShare)}
         valueTone={overGoal ? 'warning' : undefined}
         detail={`Meta ≤ ${pct(VARIABLE_GOAL)}`} detailTone={overGoal ? 'warning' : undefined} />
-      <Kpi loading={loading} label="Descuentos" value={fmtCompact(discounts)}
-        detail={revenue > 0 ? `${pct(discounts / revenue)} de ventas` : null} />
+      <Kpi loading={loading} label="Descuentos" value={fmtCompact(discounts.total)}
+        detail={discounts.total > 0 ? `Ofertas ${fmtCompact(discounts.products)} · cupones ${fmtCompact(discounts.coupons)}` : revenue > 0 ? 'Sin descuentos' : null} />
       <Kpi loading={waiting} label="Gastos" value={expenses?.error ? '—' : fmtCompact(spent.total)}
         detail={topCategory && spent.total > 0 ? `${topCategory.name} ${pct(topCategory.total / spent.total)}` : expenses?.error ? 'No disponible' : 'Sin gastos'} />
     </KpiRow>
@@ -96,6 +96,14 @@ export default function ProfitTab({ loading, period, range, bounds, current, ord
             {!hasExpenses ? <Empty text={NO_EXPENSES} /> : null}
           </>}
     </ReportCard>
+
+    {!loading && discounts.topProducts.length ? <ReportCard title="Productos en oferta"
+      subtitle={`Lo que se dejó de cobrar por ofertas: ${fmtMoney(discounts.products)} en ${discounts.ordersWithDiscount} ${discounts.ordersWithDiscount === 1 ? 'pedido' : 'pedidos'} con descuento.`}>
+      {discounts.topProducts.map((item, index, list) => <MeterRow key={item.name} last={index === list.length - 1}
+        label={item.name} value={fmtMoney(item.discount)} detail={`${item.qty} u.`}
+        ratio={item.discount / Math.max(list[0].discount, 1)}
+        a11y={`${item.name}: ${fmtMoney(item.discount)} de descuento en ${item.qty} unidades`} />)}
+    </ReportCard> : null}
 
     {!waiting && hasExpenses ? <ReportCard title="Gastos por categoría" subtitle="Las 5 con más gasto en el período.">
       {spent.byCategory.slice(0, 5).map((category, index, list) => <MeterRow key={category.categoryId || category.name}

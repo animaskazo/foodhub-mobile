@@ -1,4 +1,5 @@
 import React from 'react';
+import { savedLineDiscount } from '../lib/cart';
 import CartSheet from '../screens/CartSheet';
 import { ORDER_TYPE_LABELS } from '../lib/store';
 import { orderItemImage } from '../lib/newOrderAlerts';
@@ -30,6 +31,7 @@ export default function OrderDetailSheet({ order, onClose, onOrderUpdated, subti
       name: it.product_name,
       price: Number(it.unit_price) || 0,
       qty: it.quantity,
+      ...savedLineDiscount(it),
       image: orderItemImage(it),
       variantLabel: (it.order_item_variants || []).map((v) => v.variant_option_name).filter(Boolean).join(' · ') || null,
       extrasLabel: (it.order_item_ingredients || []).length > 0

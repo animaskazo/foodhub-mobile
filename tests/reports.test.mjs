@@ -152,7 +152,14 @@ test('Ganancia: resumen de gastos, ganancia y descuentos', () => {
   assert.equal(summary.byCategory[2].name, 'Sin categoría');
   assert.deepEqual(profitOf(100000, 60000), { profit: 40000, margin: 0.4 });
   assert.equal(profitOf(0, 1000).margin, null);
-  assert.equal(discountsOf([{ status: 'delivered', discount_amount: 500 }, { status: 'cancelled', discount_amount: 900 }, { status: 'ready' }]), 500);
+  const discounts = discountsOf([
+    { status: 'delivered', discount_amount: 500, order_items: [{ product_name: 'Pizza', quantity: 1, discount_amount: 2000 }] },
+    { status: 'cancelled', discount_amount: 900, order_items: [{ product_name: 'Pizza', quantity: 1, discount_amount: 2000 }] },
+    { status: 'ready' },
+  ]);
+  assert.equal(discounts.total, 2500);
+  assert.equal(discounts.coupons, 500);
+  assert.equal(discounts.products, 2000);
 });
 
 test('Ganancia: margen vs popularidad y cobertura de costos', () => {
