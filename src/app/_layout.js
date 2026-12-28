@@ -12,5 +12,7 @@ export default function Layout() {
       scrollEdgeEffects: { top: 'hidden', bottom: 'hidden', left: 'hidden', right: 'hidden' }, animation: 'default', contentStyle: { backgroundColor: SCREEN_BACKGROUND } }} />
     {/* Detalle de un negocio (super-admin): se empuja con la transición de iOS y se vuelve deslizando. */}
     <Stack.Screen name="negocio" options={{ animation: 'default', gestureEnabled: true }} />
+    {/* Categorías (admin, desde Productos): misma transición de iOS, se vuelve deslizando. */}
+    <Stack.Screen name="categorias" options={{ animation: 'default', gestureEnabled: true }} />
   </Stack><NewOrderBanner /></OrderExperienceProvider></SkeletonProvider></SafeAreaProvider>;
 }

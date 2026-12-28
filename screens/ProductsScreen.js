@@ -7,7 +7,7 @@ import { View, Text, StyleSheet, SectionList, Switch, RefreshControl, Pressable,
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { router, useFocusEffect } from 'expo-router';
-import { Package } from 'lucide-react-native';
+import { Package, Tags } from 'lucide-react-native';
 import SearchBar, { SearchButton, useSearch } from '../components/SearchBar';
 import { supabase } from '../lib/supabase';
 import { peekMyStore, fmtMoney } from '../lib/store';
@@ -75,9 +75,13 @@ export default function ProductsScreen() {
     : groupProducts(filtered, categories), [loading, products.length, filtered, categories]);
   return <SafeAreaView style={s.screen} edges={['top']}>
     <StatusBar style="dark" />
-    <ScreenHeader title="Productos" action={
+    <ScreenHeader title="Productos" actionWidth={88} action={<View style={s.headerActions}>
+      <Pressable onPress={() => router.push('/categorias')} accessibilityRole="button" accessibilityLabel="Categorías"
+        style={({ pressed }) => [s.headerButton, pressed && s.headerPressed]}>
+        <Tags size={20} color="#737373" />
+      </Pressable>
       <SearchButton search={search} label="Buscar productos" />
-    } />
+    </View>} />
     <SearchBar search={search} placeholder="Buscar productos" />
     {error ? <View style={s.error}><Text style={s.errorText}>{error}</Text><Pressable accessibilityRole="button" onPress={() => load(true)} style={s.retry}><Text style={s.retryText}>Reintentar</Text></Pressable></View> : null}
     <SectionList style={{ backgroundColor: SCREEN_BACKGROUND }}
@@ -115,6 +119,9 @@ export default function ProductsScreen() {
   </SafeAreaView>;
 }
 const s = StyleSheet.create({
+  headerActions: { flexDirection: 'row', alignItems: 'center' },
+  headerButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  headerPressed: { opacity: 0.6 },
   categoryHeader: { paddingHorizontal: 4, paddingTop: 6, paddingBottom: 12 },
   categoryTitle: { fontSize: 22, lineHeight: 28, fontWeight: '800', color: '#111' },
   categoryCount: { fontSize: 13, lineHeight: 20, color: '#6E6E73', marginTop: 4 },
