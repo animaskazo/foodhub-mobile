@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Search, X } from 'lucide-react-native';
 import { BUTTON_RADIUS } from '../lib/buttonTheme';
 import { CONTROL_FILL, SCREEN_BACKGROUND } from '../lib/surfaces';
@@ -14,14 +14,35 @@ const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 // - Microanimación: el campo baja 8 pt y aparece (220 ms) y «Cancelar» entra desde la
 //   derecha un instante después; al cancelar ambos se desvanecen (140 ms) antes de cerrar.
 //   Hilo nativo; con «Reducir movimiento» solo hay fundido.
-export function SearchButton({ open, onPress, label }) {
+//
+// Uso en cualquier pantalla:
+//   const search = useSearch();
+//   <SearchButton search={search} label="Buscar productos" />        (en el encabezado)
+//   <SearchBar search={search} placeholder="Buscar productos" />      (debajo; se muestra sola)
+//   search.query → texto a filtrar · search.setQuery('') para limpiar desde fuera.
+export function useSearch({ onClose } = {}) {
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const inputRef = useRef(null);
+  const toggle = () => (open ? inputRef.current?.focus() : setOpen(true));
+  const close = () => { setQuery(''); setOpen(false); onClose?.(); };
+  return { query, setQuery, open, inputRef, toggle, close };
+}
+
+export function SearchButton({ search, open = search?.open, onPress = search?.toggle, label }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }}
     onPress={onPress} style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
     <Search size={20} color={open ? '#111' : '#737373'} />
   </Pressable>;
 }
 
-export default function SearchBar({ value, onChangeText, onCancel, placeholder, inputRef, style }) {
+export default function SearchBar({ search, ...props }) {
+  if (search && !search.open) return null;
+  return <SearchField value={search?.query} onChangeText={search?.setQuery} onCancel={search?.close}
+    inputRef={search?.inputRef} {...props} />;
+}
+
+function SearchField({ value, onChangeText, onCancel, placeholder, inputRef, style }) {
   const ownRef = useRef(null);
   const ref = inputRef || ownRef;
   const reduceMotion = useReduceMotion();
@@ -85,7 +106,10 @@ const styles = StyleSheet.create({
   // Fondo de la pantalla y ancho completo: se ve igual en el POS, Pedidos y Productos.
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, backgroundColor: SCREEN_BACKGROUND },
   field: { flex: 1, height: 44, borderRadius: BUTTON_RADIUS, backgroundColor: CONTROL_FILL, paddingLeft: 14, paddingRight: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  input: { flex: 1, height: 44, fontSize: 17, color: '#000', padding: 0 },
+  // 17 pt con el tracking del campo de búsqueda de iOS (−0.41): sin él, texto y placeholder se ven
+  // más abiertos que el resto de la app. En Android, sin relleno de fuente para que quede centrado.
+  input: { flex: 1, height: 44, fontSize: 17, color: '#000', padding: 0,
+    ...Platform.select({ ios: { letterSpacing: -0.41 }, android: { includeFontPadding: false, textAlignVertical: 'center' } }) },
   clear: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#A1A1A6', alignItems: 'center', justifyContent: 'center' },
   cancel: { fontSize: 15, fontWeight: '600', color: '#111' },
 });

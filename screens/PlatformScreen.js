@@ -1,9 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Animated, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
 import ScreenHeader from '../components/ScreenHeader';
-import SearchBar, { SearchButton } from '../components/SearchBar';
+import SearchBar, { SearchButton, useSearch } from '../components/SearchBar';
 import SkeletonImage from '../components/SkeletonImage';
 import { Bone } from '../components/Skeleton';
 import { FLOATING_POS_CLEARANCE, TAB_BAR_CLEARANCE } from '../components/TabBar';
@@ -60,9 +60,8 @@ export default function PlatformScreen({ active }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
-  const [query, setQuery] = useState('');
-  const [searchOpen, setSearchOpen] = useState(false);
-  const searchInputRef = useRef(null);
+  const search = useSearch();
+  const { query, setQuery } = search;
   // Vista: todos los negocios o los pedidos de hoy de toda la plataforma.
   const [view, setView] = useState('businesses');
   const { width } = useWindowDimensions();
@@ -114,10 +113,9 @@ export default function PlatformScreen({ active }) {
 
   return <View style={s.container}>
     <ScreenHeader title="Negocios" action={
-      <SearchButton open={searchOpen} label={showOrders ? 'Buscar pedidos' : 'Buscar negocios'} onPress={() => (searchOpen ? searchInputRef.current?.focus() : setSearchOpen(true))} />
+      <SearchButton search={search} label={showOrders ? 'Buscar pedidos' : 'Buscar negocios'} />
     } />
-    {searchOpen && <SearchBar value={query} onChangeText={setQuery} inputRef={searchInputRef} placeholder={showOrders ? 'Negocio, cliente o número' : 'Buscar por nombre o enlace'}
-      onCancel={() => { setQuery(''); setSearchOpen(false); }} />}
+    <SearchBar search={search} placeholder={showOrders ? 'Negocio, cliente o número' : 'Buscar por nombre o enlace'} />
     <PillTabStrip items={VIEWS} active={view} pager={pager} />
     <Animated.View style={[s.pager, { opacity: pager.opacity }]}>
     <Animated.ScrollView {...pager.pagerProps} keyboardShouldPersistTaps="handled">

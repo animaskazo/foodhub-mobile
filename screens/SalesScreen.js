@@ -43,7 +43,7 @@ import { useOrdersRealtime } from '../lib/useOrdersRealtime';
 import { subscribeOpenOrder } from '../lib/newOrderAlerts';
 import OrderHighlight, { HIGHLIGHT_MS } from '../components/OrderHighlight';
 import { diffOrders, mergeKeepingOlder } from '../lib/orderChanges';
-import SearchBar, { SearchButton } from '../components/SearchBar';
+import SearchBar, { SearchButton, useSearch } from '../components/SearchBar';
 import UserAvatar from '../components/UserAvatar';
 import { useMyProfile } from '../lib/profile';
 import { groupActiveOrders, ORDER_TABS, orderMatchesTab } from '../lib/orderExperience';
@@ -108,9 +108,8 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
   const [loadingMore, setLoadingMore] = useState(false);
   const requests = React.useRef(0);
   const [refreshing, setRefreshing] = useState(false);
-  const [query, setQuery] = useState('');
-  const [searchOpen, setSearchOpen] = useState(false);
-  const searchInputRef = useRef(null);
+  const search = useSearch();
+  const { query, setQuery } = search;
   const [selected, setSelected] = useState(null);
   const [statusOrder, setStatusOrder] = useState(null);
   const [error, setError] = useState('');
@@ -384,15 +383,14 @@ export default function SalesScreen({ active, onProfile, driver = false }) {
           <Funnel size={20} color="#737373" />
         </Pressable>
       } actionWidth={onProfile ? 88 : 44} action={<View style={styles.headerActions}>
-        <SearchButton open={searchOpen} label="Buscar pedidos" onPress={() => (searchOpen ? searchInputRef.current?.focus() : setSearchOpen(true))} />
+        <SearchButton search={search} label="Buscar pedidos" />
         {/* Vendedor: su cuenta, la caja y cerrar sesión. */}
         {onProfile && <Pressable style={styles.searchButton} onPress={onProfile} accessibilityRole="button"
           accessibilityLabel={`Mi cuenta${profileName ? `, ${profileName}` : ''}`}>
           <UserAvatar url={profile.url} name={profileName} size={30} />
         </Pressable>}
       </View>} />
-      {searchOpen && <SearchBar value={query} onChangeText={setQuery} inputRef={searchInputRef} placeholder="Buscar por código o cliente"
-        onCancel={() => { setQuery(''); setSearchOpen(false); }} />}
+      <SearchBar search={search} placeholder="Buscar por código o cliente" />
       {driver ? <>
         <PillTabStrip items={DRIVER_TABS} active={driverTab} pager={driverPager} />
         <Animated.View style={[styles.driverList, { opacity: driverPager.opacity }]}>

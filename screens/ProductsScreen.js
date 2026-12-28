@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { router, useFocusEffect } from 'expo-router';
 import { Package } from 'lucide-react-native';
-import SearchBar, { SearchButton } from '../components/SearchBar';
+import SearchBar, { SearchButton, useSearch } from '../components/SearchBar';
 import { supabase } from '../lib/supabase';
 import { peekMyStore, fmtMoney } from '../lib/store';
 import { getManagedProducts, getManagedCategories, peekManagedProducts, peekManagedCategories, setProductAvailability } from '../lib/products';
@@ -24,9 +24,8 @@ export default function ProductsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [pending, setPending] = useState({});
   const [error, setError] = useState('');
-  const [query, setQuery] = useState('');
-  const [searchOpen, setSearchOpen] = useState(false);
-  const searchInputRef = useRef(null);
+  const search = useSearch();
+  const { query } = search;
   const saving = useRef(new Set());
   const generation = useRef(0);
   const load = useCallback(async (force = false) => {
@@ -77,10 +76,9 @@ export default function ProductsScreen() {
   return <SafeAreaView style={s.screen} edges={['top']}>
     <StatusBar style="dark" />
     <ScreenHeader title="Productos" action={
-      <SearchButton open={searchOpen} label="Buscar productos" onPress={() => (searchOpen ? searchInputRef.current?.focus() : setSearchOpen(true))} />
+      <SearchButton search={search} label="Buscar productos" />
     } />
-    {searchOpen && <SearchBar value={query} onChangeText={setQuery} inputRef={searchInputRef} placeholder="Buscar productos"
-      onCancel={() => { setQuery(''); setSearchOpen(false); }} />}
+    <SearchBar search={search} placeholder="Buscar productos" />
     {error ? <View style={s.error}><Text style={s.errorText}>{error}</Text><Pressable accessibilityRole="button" onPress={() => load(true)} style={s.retry}><Text style={s.retryText}>Reintentar</Text></Pressable></View> : null}
     <SectionList style={{ backgroundColor: SCREEN_BACKGROUND }}
       sections={sections} stickySectionHeadersEnabled={false} extraData={pending} keyExtractor={p => p.id} contentContainerStyle={s.list}

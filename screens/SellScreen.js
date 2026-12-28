@@ -54,7 +54,7 @@ import CheckoutScreen from './CheckoutScreen';
 import usePosDraft from '../hooks/usePosDraft';
 import { SellSkeleton } from '../components/Skeleton';
 import { prefetchImages } from '../components/SkeletonImage';
-import SearchBar, { SearchButton } from '../components/SearchBar';
+import SearchBar, { SearchButton, useSearch } from '../components/SearchBar';
 import { useReduceMotion } from '../components/PinPad';
 import { TabPill, centeredTabOffset, pillStyles } from '../components/PillTabs';
 
@@ -88,21 +88,8 @@ export default function SellScreen({ active, onBack }) {
     const s = peekMyStore();
     return !(s && peekAvailableProducts(s.org.id));
   });
-  const [search, setSearch] = useState('');
-  const [searchOpen, setSearchOpen] = useState(false);
-  const searchInputRef = useRef(null);
-  // Sin LayoutAnimation (botaba la app en Release con Fabric): el cambio es inmediato.
-  const animateToolbar = () => {};
-  const openSearch = () => {
-    if (searchOpen) { searchInputRef.current?.focus(); return; }
-    animateToolbar();
-    setSearchOpen(true);
-  };
-  const closeSearch = () => {
-    animateToolbar();
-    setSearch('');
-    setSearchOpen(false);
-  };
+  const searchState = useSearch();
+  const { query: search, setQuery: setSearch } = searchState;
   const scrollKey = search.trim() ? `search:${search.trim()}` : activeCat || '__all';
   const readCatalogOffset = useCallback(key => catalogOffsets.current[key] || 0, []);
   const catalogScroll = (key) => event => {
@@ -633,10 +620,9 @@ export default function SellScreen({ active, onBack }) {
                 style={({ pressed }) => [styles.headerIcon, pressed && { opacity: 0.5 }]}>
                 <Calculator size={20} color="#737373" />
               </Pressable>}
-              <SearchButton open={searchOpen} onPress={openSearch} label="Buscar productos" />
+              <SearchButton search={searchState} label="Buscar productos" />
             </View>} />
-      {searchOpen && <SearchBar value={search} onChangeText={setSearch} onCancel={closeSearch}
-        placeholder="Buscar productos" inputRef={searchInputRef} />}
+      <SearchBar search={searchState} placeholder="Buscar productos" />
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {draft.saveError ? <Pressable onPress={() => draft.flush().catch(() => {})} accessibilityRole="button" accessibilityLabel="Reintentar guardar venta">
         <Text style={styles.error}>{draft.saveError} Toca para reintentar.</Text>
