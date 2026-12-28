@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isDiscountLive, discountAmountFor, resolveDiscount, couponEligibleTotal, discountLabel,
-  validateDiscountForm, discountPayload, emptyDiscountForm,
+  validateDiscountForm, discountPayload, emptyDiscountForm, discountFormOf, dayToStart, dayToEnd,
 } from '../lib/discounts.js';
 
 const NOW = new Date('2026-12-28T15:00:00Z');
@@ -65,7 +65,8 @@ test('validación del formulario', () => {
   assert.match(validateDiscountForm({ ...on, discount_value: 120 }), /100/);
   assert.match(validateDiscountForm({ ...on, discount_value: 12.5 }), /entero/);
   assert.match(validateDiscountForm({ ...on, discount_value: 10, discount_channels: [] }), /canal/);
-  assert.match(validateDiscountForm({ ...on, discount_value: 10, discount_starts_at: '2026-12-30', discount_ends_at: '2026-12-29' }), /posterior/);
+  assert.match(validateDiscountForm({ ...on, discount_value: 10, discount_starts_at: '2026-12-30', discount_ends_at: '2026-12-29' }), /anterior/);
+  assert.equal(validateDiscountForm({ ...on, discount_value: 10, discount_starts_at: '2026-12-30', discount_ends_at: '2026-12-30' }), '', 'un solo día es válido');
   assert.equal(validateDiscountForm({ ...on, discount_type: 'fixed', discount_value: 1500 }), '');
 });
 
@@ -77,4 +78,21 @@ test('payload para la base de datos', () => {
   const off = discountPayload({ discount_active: true, discount_value: '' });
   assert.equal(off.discount_active, false, 'sin valor no queda encendido (lo exige el check de la base)');
   assert.equal(off.discount_type, null);
+});
+
+test('fechas de calendario: el término incluye todo ese día (hora local)', () => {
+  assert.equal(dayToStart('2026-12-30').getTime(), new Date(2026, 11, 30).getTime());
+  assert.equal(dayToEnd('2026-12-31').getTime(), new Date(2027, 0, 1).getTime());
+  const payload = discountPayload({ discount_active: true, discount_type: 'percentage', discount_value: 10, discount_channels: ['pos'], discount_starts_at: '2026-12-30', discount_ends_at: '2026-12-31' });
+  assert.equal(payload.discount_starts_at, new Date(2026, 11, 30).toISOString());
+  assert.equal(payload.discount_ends_at, new Date(2027, 0, 1).toISOString());
+});
+
+test('formulario desde la base y de vuelta conserva las fechas', () => {
+  const row = { discount_active: true, discount_type: 'fixed', discount_value: '1500.00', discount_channels: ['online'],
+    discount_starts_at: new Date(2026, 11, 30).toISOString(), discount_ends_at: new Date(2027, 0, 1).toISOString() };
+  const form = discountFormOf(row);
+  assert.deepEqual(form, { discount_active: true, discount_type: 'fixed', discount_value: '1500', discount_starts_at: '2026-12-30', discount_ends_at: '2026-12-31', discount_channels: ['online'] });
+  assert.equal(discountPayload(form).discount_ends_at, row.discount_ends_at);
+  assert.deepEqual(discountFormOf(null).discount_channels, ['pos', 'online', 'whatsapp']);
 });
