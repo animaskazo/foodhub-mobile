@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Globe, MessageCircle, Store } from 'lucide-react-native';
+import { Globe, MessageCircle, Pencil, Store, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import ScreenHeader from './ScreenHeader';
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
@@ -31,6 +31,8 @@ function Editor({ category, categories, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [touched, setTouched] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const nameRef = useRef(null);
 
   const problem = validateCategoryForm(form, categories, category?.id);
   const dirty = categoryFormChanged(form, initial);
@@ -65,12 +67,25 @@ function Editor({ category, categories, onClose, onSaved }) {
     <ScreenHeader variant="sheet" title={editing ? 'Editar categoría' : 'Nueva categoría'} onClose={close} closeDisabled={saving} />
     <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
-        <View style={[s.card, s.nameCard, shownProblem && s.nameCardError]}>
-          <TextInput value={form.name} onChangeText={name => { setForm(f => ({ ...f, name })); setError(''); }}
-            onBlur={() => setTouched(true)} placeholder="Nombre de la categoría" placeholderTextColor="#8E8E93"
-            accessibilityLabel="Nombre de la categoría" autoFocus={!editing} maxLength={CATEGORY_NAME_MAX + 10}
+        {/* El nombre parece un título: el lápiz dice que se puede escribir encima. Toda la tarjeta
+            enfoca el campo; con foco y texto, el lápiz cede su lugar al botón de borrar de iOS. */}
+        <Pressable onPress={() => nameRef.current?.focus()} disabled={saving} accessible={false}
+          style={[s.card, s.nameCard, focused && s.nameCardFocused, shownProblem && s.nameCardError]}>
+          <TextInput ref={nameRef} value={form.name} onChangeText={name => { setForm(f => ({ ...f, name })); setError(''); }}
+            onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); setTouched(true); }}
+            placeholder="Nombre de la categoría" placeholderTextColor="#8E8E93"
+            accessibilityLabel="Nombre de la categoría" accessibilityHint="Toca para editar el nombre"
+            autoFocus={!editing} maxLength={CATEGORY_NAME_MAX + 10}
             autoCapitalize="sentences" returnKeyType="done" editable={!saving} style={s.nameInput} />
-        </View>
+          {focused && form.name ? <Pressable onPress={() => { setForm(f => ({ ...f, name: '' })); nameRef.current?.focus(); }}
+            hitSlop={10} accessibilityRole="button" accessibilityLabel="Borrar nombre"
+            style={({ pressed }) => [s.clear, pressed && s.pressed]}>
+            <X size={12} color="#fff" strokeWidth={3} />
+          </Pressable> : null}
+          {!focused ? <View style={s.editBadge} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+            <Pencil size={15} color="#6E6E73" strokeWidth={2.25} />
+          </View> : null}
+        </Pressable>
         {shownProblem ? <Text style={s.problem}>{shownProblem}</Text> : null}
 
         <Text style={s.sectionTitle}>Puntos de venta</Text>
@@ -109,9 +124,13 @@ const s = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: 16, paddingBottom: 24 },
   card: { backgroundColor: '#fff', borderRadius: 14, paddingHorizontal: 16 },
-  nameCard: { borderWidth: 1, borderColor: 'transparent' },
+  nameCard: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: 'transparent' },
+  nameCardFocused: { borderColor: '#C7C7CC' },
   nameCardError: { borderColor: ERROR },
-  nameInput: { minHeight: 56, fontSize: 19, fontWeight: '700', color: '#000', padding: 0 },
+  nameInput: { flex: 1, minHeight: 56, fontSize: 19, fontWeight: '700', letterSpacing: -0.3, color: '#000', padding: 0 },
+  // Lápiz en un círculo gris suave: se lee como «editable» sin competir con el nombre.
+  editBadge: { width: 30, height: 30, borderRadius: 15, backgroundColor: SCREEN_BACKGROUND, alignItems: 'center', justifyContent: 'center' },
+  clear: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#A1A1A6', alignItems: 'center', justifyContent: 'center', marginHorizontal: 5 },
   problem: { color: ERROR, fontSize: 13, marginTop: 8, marginHorizontal: 4 },
   sectionTitle: { fontSize: 17, fontWeight: '700', color: '#111', marginTop: 28, marginBottom: 10, marginHorizontal: 4 },
   channel: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
