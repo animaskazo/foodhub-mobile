@@ -14,6 +14,7 @@ import { Bone, SkeletonField, SkeletonRow, SkeletonLines } from '../components/S
 import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { getProductForEdit, saveEditedProduct } from '../lib/productEditor';
 import { productEditorDraft, validateProductDraft } from '../lib/productEditorForm';
+import DiscountRow from '../components/DiscountEditor';
 
 function VideoPreview({ uri }) {
   const player = useVideoPlayer(uri);
@@ -156,6 +157,9 @@ export default function ProductEditorScreen() {
             <Switch value={draft.status === 'available'} onValueChange={value => update('status', value ? 'available' : 'unavailable')}
               disabled={busy} trackColor={{ false: '#E5E5EA', true: '#000' }} thumbColor="#fff" accessibilityLabel="Producto disponible para vender" />
           </View>
+        </Section>
+        <Section title="Descuento">
+          <DiscountRow scope="product" value={draft.discount} basePrice={draft.price} disabled={busy} onChange={value => update('discount', value)} />
         </Section>
         <Section title="Imagen" description="Imagen principal del catálogo.">
           {draft.images[0] ? <Image source={{ uri: draft.images[0].uri }} style={s.preview} resizeMode="cover" />

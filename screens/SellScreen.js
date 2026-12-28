@@ -38,12 +38,13 @@ import {
   peekProductOptions,
   validateCoupon,
   calcCouponDiscount,
+  tableCouponBase,
   getOpenPosOrdersForTable,
   appendPosItemsToOrder,
   payOpenPosTableOrders,
   getPosTables,
 } from '../lib/pos';
-import { makeCartLine } from '../lib/cart';
+import { makeCartLine, couponBaseOf } from '../lib/cart';
 import { allowsCustomAmount, customLineFromOrderItem, isCustomLine, makeCustomLine } from '../lib/customAmount';
 import CustomAmountSheet from '../components/CustomAmountSheet';
 import TablePickerSheet from '../components/TablePickerSheet';
@@ -201,7 +202,8 @@ export default function SellScreen({ active, onBack }) {
 
   const lines = Object.values(cart);
   const linesTotal = lines.reduce((acc, l) => acc + l.price * l.qty, 0);
-  const discount = calcCouponDiscount(coupon, linesTotal);
+  // El cupón solo descuenta lo que va a precio normal (no se combina con descuentos de producto).
+  const discount = calcCouponDiscount(coupon, linesTotal, couponBaseOf(lines));
   const total = Math.max(0, linesTotal - discount);
   const count = lines.reduce((acc, l) => acc + l.qty, 0);
   const unsavedLines = lines.map(line => ({ ...line, qty: Math.max(0, line.qty - (line.savedQty || 0)) })).filter(line => line.qty > 0);
@@ -209,7 +211,8 @@ export default function SellScreen({ active, onBack }) {
   // Cuenta de la mesa: lo ya enviado a cocina más lo que se está agregando.
   const tableAccountTotal = tableOrders.reduce((sum, order) => sum + (Number(order.total) || 0), 0) + unsavedTotal;
   // En una mesa, el cupón se aplica a toda la cuenta.
-  const checkoutDiscount = selectedTable ? calcCouponDiscount(coupon, tableAccountTotal) : discount;
+  const tableCouponEligible = tableCouponBase(tableOrders) + couponBaseOf(unsavedLines);
+  const checkoutDiscount = selectedTable ? calcCouponDiscount(coupon, tableAccountTotal, tableCouponEligible) : discount;
 
   // Productos aún no enviados a cocina que acompañan el cambio de contexto.
   const carriedCart = carry => Object.fromEntries(carry.map(({ orderId, ...line }) => [line.key || line.id, { ...line, savedQty: 0 }]));
@@ -235,7 +238,10 @@ export default function SellScreen({ active, onBack }) {
         const extras = extraRows.map(e => ({ id: e.ingredient_id, name: e.ingredient_name, price: Number(e.price) || 0 }));
         const basePrice = Math.max(0, Number(item.unit_price || 0) - variants.reduce((sum, v) => sum + v.price, 0) - extras.reduce((sum, e) => sum + e.price, 0));
         const product = { id: item.product_id, name: item.product_name, image: item.products?.product_images?.[0]?.url || null, price: basePrice };
-        const line = makeCartLine(product, Number(item.quantity) || 1, variants.length || extras.length ? { variants, extras } : null);
+        let line = makeCartLine(product, Number(item.quantity) || 1, variants.length || extras.length ? { variants, extras } : null);
+        // Lo ya guardado conserva el descuento con que se registró (el precio ya viene rebajado).
+        const savedOff = Math.round((Number(item.discount_amount) || 0) / Math.max(1, Number(item.quantity) || 1));
+        if (savedOff > 0) line = { ...line, discountUnit: savedOff, listPrice: line.price + savedOff, discountSource: item.discount_source || null };
         const prev = merged[line.key];
         merged[line.key] = prev
           ? { ...prev, qty: prev.qty + line.qty, savedQty: prev.savedQty + line.qty }
@@ -320,7 +326,8 @@ export default function SellScreen({ active, onBack }) {
 
   const applyCoupon = async (code) => {
     const { org } = await getMyStore();
-    const fresh = await validateCoupon(org.id, code, selectedTable ? tableAccountTotal : linesTotal);
+    const fresh = await validateCoupon(org.id, code, selectedTable ? tableAccountTotal : linesTotal,
+      selectedTable ? tableCouponEligible : couponBaseOf(lines));
     setCoupon(fresh);
     setError('');
   };

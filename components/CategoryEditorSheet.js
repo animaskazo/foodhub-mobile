@@ -8,6 +8,8 @@ import { SCREEN_BACKGROUND } from '../lib/surfaces';
 import { BUTTON_PRIMARY, BUTTON_RADIUS } from '../lib/buttonTheme';
 import { CATEGORY_CHANNELS, CATEGORY_NAME_MAX, categoryFormChanged, categoryFormOf, validateCategoryForm } from '../lib/categories';
 import { createCategory, updateCategory } from '../lib/categoryData';
+import { discountFormOf, validateDiscountForm } from '../lib/discounts';
+import DiscountRow from './DiscountEditor';
 
 const ICONS = { show_in_pos: Store, show_online: Globe, show_in_whatsapp: MessageCircle };
 const ERROR = '#C62828';
@@ -26,7 +28,7 @@ export default function CategoryEditorSheet({ visible, category, categories, onC
 function Editor({ category, categories, onClose, onSaved }) {
   const insets = useSafeAreaInsets();
   const editing = !!category;
-  const [initial] = useState(() => categoryFormOf(category));
+  const [initial] = useState(() => ({ ...categoryFormOf(category), discount: discountFormOf(category) }));
   const [form, setForm] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -34,8 +36,8 @@ function Editor({ category, categories, onClose, onSaved }) {
   const [focused, setFocused] = useState(false);
   const nameRef = useRef(null);
 
-  const problem = validateCategoryForm(form, categories, category?.id);
-  const dirty = categoryFormChanged(form, initial);
+  const problem = validateCategoryForm(form, categories, category?.id) || validateDiscountForm(form.discount);
+  const dirty = categoryFormChanged(form, initial) || JSON.stringify(form.discount) !== JSON.stringify(initial.discount);
   const canSave = !saving && !problem && (dirty || !editing);
   const shownProblem = touched && form.name.trim() ? problem : '';
 
@@ -104,6 +106,11 @@ function Editor({ category, categories, onClose, onSaved }) {
             </View>;
           })}
         </View>
+        <Text style={s.sectionTitle}>Descuento</Text>
+        <View style={[s.card, s.discountCard]}>
+          <DiscountRow scope="category" value={form.discount} disabled={saving}
+            onChange={discount => { setForm(f => ({ ...f, discount })); setError(''); }} />
+        </View>
         {editing ? <Text style={s.footnote}>
           Los productos se asignan a una categoría desde el editor de cada producto.
         </Text> : null}
@@ -139,6 +146,7 @@ const s = StyleSheet.create({
   channelText: { flex: 1, minWidth: 0 },
   channelTitle: { fontSize: 15, fontWeight: '600', color: '#111' },
   channelDescription: { fontSize: 13, lineHeight: 18, color: '#6E6E73', marginTop: 2 },
+  discountCard: { paddingVertical: 16 },
   footnote: { fontSize: 13, lineHeight: 18, color: '#8E8E93', marginTop: 12, marginHorizontal: 4 },
   footer: { paddingHorizontal: 16, paddingTop: 12, backgroundColor: SCREEN_BACKGROUND },
   saveError: { color: ERROR, fontSize: 13, textAlign: 'center', marginBottom: 10 },

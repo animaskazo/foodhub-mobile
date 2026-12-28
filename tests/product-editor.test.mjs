@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 const source = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 let serial = 0;
 const moduleFrom = code => import(`data:text/javascript;base64,${Buffer.from(code + `\n// ${++serial}`).toString('base64')}`);
-const formCode = source('lib/productEditorForm.js').replace("import { normalizeVariantGroups } from './productVariants';", source('lib/productVariants.js'));
+const discountsUrl = new URL('../lib/discounts.js', import.meta.url).href;
+const formCode = source('lib/productEditorForm.js').replace("import { normalizeVariantGroups } from './productVariants';", source('lib/productVariants.js'))
+  .replace("from './discounts';", `from '${discountsUrl}';`);
 const form = await moduleFrom(formCode);
 const product = { id: 'product', organization_id: 'org', updated_at: '2026-11-30', name: 'Pizza', base_price: 12900, status: 'available', product_images: [{ id:'second',url:'https://example.com/2.jpg' },{ id:'primary',url:'https://example.com/1.jpg',is_primary:true }], product_categories: [{category_id:'pizza'}], variant_groups: [{id:'size',name:'Tamaño',variant_options:[{id:'small',name:'Personal',price_modifier:-6000},{id:'large',name:'Familiar',price_modifier:0}]}] };
 
@@ -34,7 +36,7 @@ test('Guardar usa la versión y producto originales y no informa éxito cuando f
   };
   let invalidations = 0;
   globalThis.editorTestInvalidate = () => { invalidations++; };
-  const code = source('lib/productEditor.js')
+  const code = source('lib/productEditor.js').replace("from './discounts';", `from '${discountsUrl}';`)
     .replace("import { Platform } from 'react-native';", "const Platform={OS:'ios'};")
     .replace("import { File } from 'expo-file-system';", 'const File=class {};')
     .replace("import { randomUUID } from 'expo-crypto';", "const randomUUID=()=> 'unique';")

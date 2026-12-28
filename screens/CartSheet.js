@@ -106,6 +106,7 @@ export default function CartSheet({
                     : <ProductSelectionSummary line={l} />}
                   <Text style={styles.lineUnit}>
                     {fmtMoney(l.price * qty)}
+                    {l.discountUnit > 0 && l.listPrice ? <Text style={styles.lineBefore}>{`  ${fmtMoney(l.listPrice * qty)}`}</Text> : null}
                   </Text>
                   {editable && onEdit && canEdit?.(l) ? <TouchableOpacity style={styles.edit} onPress={() => onEdit(l)} accessibilityRole="button" accessibilityLabel={`Editar ${l.name}`}>
                     <Text style={styles.editText}>Editar</Text>
@@ -396,6 +397,7 @@ const styles = StyleSheet.create({
   lineName: { fontSize: 15, fontWeight: '600', color: '#000' },
   lineVariant: { fontSize: 12, color: '#8E8E93', marginTop: 1 },
   lineUnit: { fontSize: 13, color: '#8E8E93', marginTop: 2 },
+  lineBefore: { fontSize: 13, fontWeight: '400', color: '#8E8E93', textDecorationLine: 'line-through' },
   edit: { borderRadius: BUTTON_RADIUS,  minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', paddingRight: 12 },
   editText: { fontSize: 13, fontWeight: '600', color: '#000', textDecorationLine: 'underline' },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 10 },

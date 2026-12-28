@@ -5,8 +5,10 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { fmtMoney } from '../lib/store';
+import { posProductPrice } from '../lib/cart';
 
 export default React.memo(function PosProductCard({ product: p, inCart, onAdd, onOpen }) {
+  const { price, originalPrice } = posProductPrice(p);
   return (
     <View style={styles.card}>
       <TouchableOpacity
@@ -15,7 +17,7 @@ export default React.memo(function PosProductCard({ product: p, inCart, onAdd, o
         delayLongPress={450}
         activeOpacity={0.7}
         accessibilityRole="button"
-        accessibilityLabel={`Agregar ${p.name}, ${fmtMoney(p.price)}${inCart > 0 ? `, ${inCart} en el pedido` : ''}`}
+        accessibilityLabel={`Agregar ${p.name}, ${fmtMoney(price)}${originalPrice ? `, antes ${fmtMoney(originalPrice)}` : ''}${inCart > 0 ? `, ${inCart} en el pedido` : ''}`}
         accessibilityHint="Mantén presionado para ver el detalle del producto"
         accessibilityActions={[{ name: 'showDetails', label: 'Ver detalle del producto' }]}
         onAccessibilityAction={event => {
@@ -52,7 +54,10 @@ export default React.memo(function PosProductCard({ product: p, inCart, onAdd, o
           <Text style={styles.cardName} numberOfLines={2}>
             {p.name}
           </Text>
-          <Text style={styles.cardPrice}>{fmtMoney(p.price)}</Text>
+          <Text style={styles.cardPrice}>
+            {fmtMoney(price)}
+            {originalPrice ? <Text style={styles.cardPriceBefore}>{`  ${fmtMoney(originalPrice)}`}</Text> : null}
+          </Text>
         </View>
       </TouchableOpacity>
       <TouchableOpacity
@@ -100,6 +105,7 @@ const styles = StyleSheet.create({
   },
   cardName: { fontSize: 13, fontWeight: '700', color: '#fff' },
   cardPrice: { fontSize: 14, fontWeight: '800', color: '#fff', marginTop: 2 },
+  cardPriceBefore: { fontSize: 12, fontWeight: '500', color: 'rgba(255,255,255,0.75)', textDecorationLine: 'line-through' },
   // Agregar rápido: negro primario (§16), algo más compacto.
   // Posición absoluta como hermano: no anida zonas táctiles.
   quickAdd: {
